@@ -56,12 +56,18 @@ arena = pygame.display.set_mode((WIDTH, HEIGHT))
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 FONT_PATH = ASSETS_DIR / "font" / "GetVoIP-Grotesque.ttf"
 
-BIG_FONT = pygame.font.Font(FONT_PATH, int(WIDTH / 8))
-SMALL_FONT = pygame.font.Font(FONT_PATH, int(WIDTH / 20))
+# Use Pygame's default font if the bundled font is missing.
+try:
+    BIG_FONT = pygame.font.Font(FONT_PATH, int(WIDTH / 8))
+    SMALL_FONT = pygame.font.Font(FONT_PATH, int(WIDTH / 20))
+except FileNotFoundError:
+    BIG_FONT = pygame.font.Font(None, int(WIDTH / 8))
+    SMALL_FONT = pygame.font.Font(None, int(WIDTH / 20))
 
 pygame.display.set_caption(WINDOW_TITLE)
 
 game_on = 1
+show_grid = True
 
 
 # Helper functions.
@@ -85,7 +91,6 @@ def center_prompt(title, subtitle, message=None):
             center=(center_message_width, center_message_height)
         )
         arena.blit(center_message, center_message_rect)
-
 
     center_title = BIG_FONT.render(title, True, MESSAGE_COLOR)
     center_title_rect = center_title.get_rect(
@@ -156,16 +161,15 @@ class Snake:
 
     def update(self):
         """Check collisions, restart if needed, and move the snake."""
-        global apple
+        global apple, show_grid
 
         cause_of_death = None
 
-        # A move can take the head beyond the window. Check its current
-        # position before performing the next move.
-        if (
-            self.head.x not in range(WIDTH)
-            or self.head.y not in range(HEIGHT)
-        ):
+        # The head must not leave the arena. Check where the next move
+        # would take it, so the snake dies at the wall, still visible.
+        next_x = self.head.x + self.xmov * GRID_SIZE
+        next_y = self.head.y + self.ymov * GRID_SIZE
+        if next_x not in range(WIDTH) or next_y not in range(HEIGHT):
             self.alive = False
             cause_of_death = "Hit a wall"
         else:
@@ -177,16 +181,25 @@ class Snake:
                     cause_of_death = "Hit yourself"
                     break
 
+        # Moving back onto the first tail segment is also a self-collision.
+        # Otherwise, a one-segment tail would just swap places with the head.
+        next_head = self.head.move(
+            self.xmov * GRID_SIZE, self.ymov * GRID_SIZE
+        )
+        if self.alive and self.tail and next_head == self.tail[0]:
+            self.alive = False
+            cause_of_death = "Hit yourself"
+
         # Starting over here keeps the same Snake object in use. A new
         # apple is also created so that a restarted game has fresh food.
         if not self.alive:
             pygame.draw.rect(arena, DEAD_HEAD_COLOR, snake.head)
-
             center_prompt(
                 "Game Over",
                 "Press to restart",
-                f"Cause of death: {cause_of_death}"
+                f"Cause of death: {cause_of_death}",
             )
+            show_grid = True
 
             # Choose a new random position and direction.
             self.x = random.randrange(2 * GRID_SIZE, WIDTH - 2 * GRID_SIZE, GRID_SIZE)
@@ -251,6 +264,8 @@ class Apple:
 score_rect = BIG_FONT.render("1", True, MESSAGE_COLOR).get_rect(
     center=(WIDTH / 2, HEIGHT / 20 + HEIGHT / 30)
 )
+pause_label = SMALL_FONT.render("Paused", True, SCORE_COLOR, ARENA_COLOR)
+pause_rect = pause_label.get_rect(center=(WIDTH // 2, HEIGHT // 2))
 
 draw_grid()
 
@@ -281,26 +296,31 @@ while True:
             # Ignore movement keys while paused.
             elif not game_on:
                 continue
-            elif event.key == pygame.K_DOWN:
+            elif event.key == pygame.K_g:
+                show_grid = not show_grid
+            elif event.key in (
+                pygame.K_DOWN, pygame.K_s, pygame.K_KP2, pygame.K_KP5
+            ):
                 snake.ymov = 1
                 snake.xmov = 0
-            elif event.key == pygame.K_UP:
+            elif event.key in (pygame.K_UP, pygame.K_w, pygame.K_KP8):
                 snake.ymov = -1
                 snake.xmov = 0
-            elif event.key == pygame.K_RIGHT:
+            elif event.key in (pygame.K_RIGHT, pygame.K_d, pygame.K_KP6):
                 snake.ymov = 0
                 snake.xmov = 1
-            elif event.key == pygame.K_LEFT:
+            elif event.key in (pygame.K_LEFT, pygame.K_a, pygame.K_KP4):
                 snake.ymov = 0
                 snake.xmov = -1
 
-    # While paused, do not advance the snake or redraw the arena.
-    # The existing objects are still displayed below.
+    # Advance the snake only during active play.
     if game_on:
         snake.update()
-        arena.fill(ARENA_COLOR)
+
+    arena.fill(ARENA_COLOR)
+    if show_grid:
         draw_grid()
-        apple.update()
+    apple.update()
 
     # Draw tail segments first and the head last, so the head is visible.
     for square in snake.tail:
@@ -318,7 +338,14 @@ while True:
         snake.got_apple = True
         apple = Apple(snake)
 
-    # Show this frame and limit how often the loop runs. GAME_SPEED
-    # currently controls both drawing and movement.
+    if not game_on:
+        under_pause_label = arena.subsurface(pause_rect).copy()
+        arena.blit(pause_label, pause_rect)
+
     pygame.display.update()
+    if not game_on:
+        # The next update may draw Game Over over this frame.
+        arena.blit(under_pause_label, pause_rect)
+
+    # GAME_SPEED controls both drawing and movement.
     clock.tick(GAME_SPEED)
