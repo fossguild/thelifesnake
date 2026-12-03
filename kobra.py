@@ -73,17 +73,35 @@ show_grid = True
 
 # Helper functions.
 # These functions draw reusable parts of the screen.
-def center_prompt(title, subtitle):
+def center_prompt(title, subtitle, message=None):
     """Display a prompt and wait for a key or quit event."""
+
+    center_title_width = WIDTH / 2
+    center_title_height = HEIGHT / 2
+    center_subtitle_width = WIDTH / 2
+    center_subtitle_height = HEIGHT * 2 / 3
+
+    if message is not None:
+        center_message_width = WIDTH / 2
+        center_message_height = HEIGHT * 3 / 5
+        center_title_height = HEIGHT * 2 / 5
+        center_subtitle_height = HEIGHT * 4 / 5
+
+        center_message = SMALL_FONT.render(message, True, MESSAGE_COLOR)
+        center_message_rect = center_message.get_rect(
+            center=(center_message_width, center_message_height)
+        )
+        arena.blit(center_message, center_message_rect)
+
     center_title = BIG_FONT.render(title, True, MESSAGE_COLOR)
     center_title_rect = center_title.get_rect(
-        center=(WIDTH / 2, HEIGHT / 2)
+        center=(center_title_width, center_title_height)
     )
     arena.blit(center_title, center_title_rect)
 
     center_subtitle = SMALL_FONT.render(subtitle, True, MESSAGE_COLOR)
     center_subtitle_rect = center_subtitle.get_rect(
-        center=(WIDTH / 2, HEIGHT * 2 / 3)
+        center=(center_subtitle_width, center_subtitle_height)
     )
     arena.blit(center_subtitle, center_subtitle_rect)
 
@@ -166,24 +184,42 @@ class Snake:
         """Check collisions, restart if needed, and move the snake."""
         global apple, show_grid
 
+        cause_of_death = None
+
         # The head must not leave the arena. Check where the next move
         # would take it, so the snake dies at the wall, still visible.
         next_x = self.head.x + self.xmov * GRID_SIZE
         next_y = self.head.y + self.ymov * GRID_SIZE
-        if next_x not in range(0, WIDTH) or next_y not in range(0, HEIGHT):
+        if next_x not in range(WIDTH) or next_y not in range(HEIGHT):
             self.alive = False
+            cause_of_death = "Hit a wall"
+        else:
+            # Every tail segment occupies one cell. If the head shares that
+            # cell, the snake has bitten itself.
+            for square in self.tail:
+                if self.head.x == square.x and self.head.y == square.y:
+                    self.alive = False
+                    cause_of_death = "Hit yourself"
+                    break
 
-        # Every tail segment occupies one cell. If the head shares that
-        # cell, the snake has bitten itself.
-        for square in self.tail:
-            if self.head.x == square.x and self.head.y == square.y:
-                self.alive = False
+        # Moving back onto the first tail segment is also a self-collision.
+        # Otherwise, a one-segment tail would just swap places with the head.
+        next_head = self.head.move(
+            self.xmov * GRID_SIZE, self.ymov * GRID_SIZE
+        )
+        if self.alive and self.tail and next_head == self.tail[0]:
+            self.alive = False
+            cause_of_death = "Hit yourself"
 
         # Starting over here keeps the same Snake object in use. A new
         # apple is also created so that a restarted game has fresh food.
         if not self.alive:
             pygame.draw.rect(arena, DEAD_HEAD_COLOR, snake.head)
-            center_prompt("Game Over", "Press to restart")
+            center_prompt(
+                "Game Over",
+                "Press to restart",
+                f"Cause of death: {cause_of_death}",
+            )
             show_grid = True
 
             # Choose a new random position and direction.
