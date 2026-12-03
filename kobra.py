@@ -156,6 +156,8 @@ def quit_game():
 
 def center_prompt(title, subtitle, hint=None, show_options=True):
     """Display a prompt and wait for a key or quit event."""
+    global screenshot_notice_until
+
     center_title = BIG_FONT.render(title, True, MESSAGE_COLOR)
     center_title_rect = center_title.get_rect(
         center=(WIDTH / 2, HEIGHT / 2)
@@ -177,18 +179,39 @@ def center_prompt(title, subtitle, hint=None, show_options=True):
 
     pygame.display.update()
 
-    # Pause here until the player presses a key. The same prompt is used
-    # when a new game starts and when a game ends.
-    # The window-close event must also work while we are waiting.
+    # Modifier-only key presses should not start or restart the game. The same
+    # prompt is used when a new game starts and when a game ends.
+    ignored_keys = (
+        pygame.K_LSHIFT,
+        pygame.K_RSHIFT,
+        pygame.K_LCTRL,
+        pygame.K_RCTRL,
+        pygame.K_LALT,
+        pygame.K_RALT,
+        pygame.K_LGUI,
+        pygame.K_RGUI,
+        pygame.K_MODE,
+        pygame.K_MENU,
+    )
+
+    # Pause here until the player presses an actionable key. The window-close
+    # event must also work while we are waiting.
     while (event := pygame.event.wait()):
         if event.type == pygame.QUIT:
             quit_game()
         if event.type != pygame.KEYDOWN:
             continue
+        if event.key in ignored_keys:
+            continue
         if event.key in (pygame.K_q, pygame.K_ESCAPE):
             quit_game()
         if event.key == pygame.K_F12:
-            save_screenshot()
+            if save_screenshot():
+                screenshot_notice_until = (
+                    pygame.time.get_ticks() + NOTICE_DURATION_MS
+                )
+            else:
+                screenshot_notice_until = 0
             continue
         if show_options and event.key == pygame.K_o:
             configuration_panel()
@@ -1170,7 +1193,6 @@ def draw_game(snake, apples):
         arena.blit(covered, rect)
     if under_screenshot_label is not None:
         arena.blit(under_screenshot_label, screenshot_rect)
-
 
 def main():
     """Load settings and run the game loop."""
