@@ -89,15 +89,27 @@ def center_prompt(title, subtitle):
 
     pygame.display.update()
 
-    # Pause here until the player presses a key. The same prompt is used
-    # when a new game starts and when a game ends.
-    # The window-close event must also work while we are waiting.
+    # Modifier-only key presses should not start or restart the game. The same
+    # prompt is used when a new game starts and when a game ends.
+    ignored_keys = (
+        pygame.K_LSHIFT,
+        pygame.K_RSHIFT,
+        pygame.K_LCTRL,
+        pygame.K_RCTRL,
+        pygame.K_LALT,
+        pygame.K_RALT,
+        pygame.K_LGUI,
+        pygame.K_RGUI,
+    )
+
+    # Pause here until the player presses an actionable key. The window-close
+    # event must also work while we are waiting.
     while (event := pygame.event.wait()):
-        if event.type == pygame.KEYDOWN:
-            break
         if event.type == pygame.QUIT:
             pygame.quit()
             sys.exit()
+        if event.type == pygame.KEYDOWN and event.key not in ignored_keys:
+            break
 
     if event.key in (pygame.K_q, pygame.K_ESCAPE):
         pygame.quit()
