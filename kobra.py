@@ -56,6 +56,7 @@ arena = pygame.display.set_mode((WIDTH, HEIGHT))
 # any working directory.
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 FONT_PATH = ASSETS_DIR / "font" / "GetVoIP-Grotesque.ttf"
+SCREENSHOT_DIR = Path(__file__).resolve().parent / "screenshots"
 
 # Use Pygame's default font if the bundled font is missing.
 try:
@@ -105,11 +106,12 @@ def center_prompt(title, subtitle):
 
 
 def save_screenshot():
-    """Save the current screen as a PNG file in the working directory."""
+    """Save the current screen as a PNG file in SCREENSHOT_DIR."""
     # The timestamp gives each screenshot a unique, sortable name.
     timestamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-    filename = f"screenshot-{timestamp}.png"
+    filename = SCREENSHOT_DIR / f"screenshot-{timestamp}.png"
     try:
+        SCREENSHOT_DIR.mkdir(exist_ok=True)
         pygame.image.save(arena, filename)
     except (pygame.error, OSError) as error:
         print(f"Could not save screenshot: {error}", file=sys.stderr)

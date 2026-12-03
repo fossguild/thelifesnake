@@ -57,8 +57,8 @@ Controls
   keypad, use 8 (up), 4 (left), 6 (right), and 2 or 5 (down).
 - **P:** Pause or resume the game. A `Paused` label appears over the arena
   until play resumes.
-- **F12:** Save a screenshot of the game as a PNG file in the current
-  directory.
+- **F12:** Save a screenshot of the game as a PNG file in the `screenshots`
+  directory next to `kobra.py`, which is created if needed.
 - **Q or Escape:** Quit the game.
 
 At the start and Game Over screens, press any key other than Q or Escape
