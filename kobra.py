@@ -30,9 +30,14 @@ import pygame
 WIDTH, HEIGHT = 800, 800  # Game screen dimensions.
 GRID_SIZE = 50  # Side length of each grid cell.
 
-HEAD_COLOR = "#00aa00"
+# Each palette pairs a darker head with a lighter tail.
+SNAKE_PALETTES = (
+    ("#00aa00", "#00ff00"),  # Green.
+    ("#c89b00", "#ffe45c"),  # Yellow.
+    ("#2878cc", "#75baff"),  # Blue.
+    ("#a75acf", "#e2a2ff"),  # Purple.
+)
 DEAD_HEAD_COLOR = "#4b0082"
-TAIL_COLOR = "#00ff00"
 APPLE_COLOR = "#aa0000"
 ARENA_COLOR = "#202020"
 GRID_COLOR = "#3c3c3b"
@@ -122,6 +127,11 @@ class Snake:
         self.tail = []
         self.alive = True
         self.got_apple = False
+        self.palette_index = 0
+
+    def cycle_color(self):
+        """Select the next palette, wrapping back to green."""
+        self.palette_index = (self.palette_index + 1) % len(SNAKE_PALETTES)
 
     def _set_random_direction(self):
         """Choose a direction with at least half the grid as clearance."""
@@ -256,9 +266,11 @@ while True:
                 sys.exit()
             elif event.key == pygame.K_p:
                 game_on = not game_on
-            # Ignore movement keys while paused.
+            # Ignore movement and color changes while paused.
             elif not game_on:
                 continue
+            elif event.key == pygame.K_c:
+                snake.cycle_color()
             elif event.key == pygame.K_DOWN or event.key == pygame.K_s:
                 snake.ymov = 1
                 snake.xmov = 0
@@ -281,10 +293,11 @@ while True:
         apple.draw()
 
     # Draw tail segments first and the head last, so the head is visible.
+    head_color, tail_color = SNAKE_PALETTES[snake.palette_index]
     for square in snake.tail:
-        pygame.draw.rect(arena, TAIL_COLOR, square)
+        pygame.draw.rect(arena, tail_color, square)
 
-    pygame.draw.rect(arena, HEAD_COLOR, snake.head)
+    pygame.draw.rect(arena, head_color, snake.head)
 
     # The tail length represents the number of apples collected.
     score = BIG_FONT.render(f"{len(snake.tail)}", True, SCORE_COLOR)

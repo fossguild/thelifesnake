@@ -54,6 +54,8 @@ Controls
 --------
 
 - **Arrow keys or WASD:** Steer the snake.
+- **C:** Cycle the snake's color during play: green, yellow, blue, purple, then
+  back to green. The selected color is kept when you restart a game.
 - **P:** Pause or resume the game.
 - **Q or Escape:** Quit the game.
 
