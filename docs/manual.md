@@ -68,8 +68,8 @@ Controls
   directory.
 - **Q or Escape:** Quit the game.
 
-At the start and Game Over screens, press any key other than Q or Escape
-to begin a new game.
+F12 also works at the start and Game Over screens, where it keeps the
+prompt open. Press any other key except Q or Escape to start a new game.
 
 Programming Exercise
 --------------------

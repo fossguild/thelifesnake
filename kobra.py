@@ -106,6 +106,9 @@ def center_prompt(title, subtitle):
     # The window-close event must also work while we are waiting.
     while (event := pygame.event.wait()):
         if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_F12:
+                save_screenshot()
+                continue
             break
         if event.type == pygame.QUIT:
             quit_game()
