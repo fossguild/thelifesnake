@@ -38,6 +38,9 @@ For requirements, controls, and instructions on running the game, see
 For the programming assignment and its objectives, see
 [`docs/exercise.md`](docs/exercise.md).
 
+For how the code is organized and the planned module structure, see
+[`docs/architecture.md`](docs/architecture.md).
+
 Contributing
 ------------
 

@@ -19,12 +19,32 @@ Contribution Workflow
 
 1. Open an issue describing the problem or proposed improvement, or choose
    an existing issue.
-2. Fork the repository and create a branch for your changes.
+2. Fork the repository and create a branch from `dev`, named as described in
+   [`docs/conventions.md`](docs/conventions.md) (e.g.
+   `feat/<issue-number>/<short-description>`).
 3. Make your changes, following the conventions below.
-4. Submit a pull request referencing the corresponding issue.
+4. Submit a pull request **targeting the `dev` branch** and referencing the
+   corresponding issue (e.g. `Closes #12`).
 5. Participate in the review and discussion of your contribution.
 
 Please keep contributions focused and reasonably small to facilitate review.
+
+Branches
+--------
+
+- `main` holds the stable code and only receives changes from `dev`.
+- `dev` is where development happens. All feature and bug-fix pull requests
+  should target it.
+
+If your pull request was opened against `main`, you can change its base to
+`dev` with the **Edit** button next to the pull request title.
+
+Project Structure
+-----------------
+
+The code is planned to move from the single `kobra.py` file into smaller
+modules. See [`docs/architecture.md`](docs/architecture.md) for the current
+and planned structure, and check it before starting changes to `kobra.py`.
 
 Conventions
 -----------
