@@ -411,6 +411,10 @@ while True:
     if apple.rect is not None and snake.head.colliderect(apple.rect):
         snake.get_apple()
         apple = Apple(snake)
+        if apple.rect is None:
+            center_prompt("You Win!", "Press to restart")
+            snake = Snake()
+            apple = Apple(snake)
 
     if not game_on:
         under_pause_label = arena.subsurface(pause_rect).copy()
