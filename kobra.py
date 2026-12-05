@@ -38,6 +38,7 @@ APPLE_COLOR = "#aa0000"
 ARENA_COLOR = "#202020"
 GRID_COLOR = "#3c3c3b"
 SCORE_COLOR = "#ffffff"
+SPEED_COLOR = "#ffffff"
 MESSAGE_COLOR = "#808080"
 
 WINDOW_TITLE = "KobraPy"
@@ -195,6 +196,15 @@ def draw_score(score):
         center=(WIDTH / 2, HEIGHT / 20 + HEIGHT / 30)
     )
     arena.blit(score_surface, score_rect)
+
+
+def draw_speed(speed):
+    """Draw the current speed at the top right of the screen."""
+    speed_surface = SMALL_FONT.render(f"Speed: {int(speed)}", True, SPEED_COLOR)
+    speed_rect = speed_surface.get_rect(
+        topright=(WIDTH - 10, 10)
+    )
+    arena.blit(speed_surface, speed_rect)
 
 
 # Game objects.
@@ -404,6 +414,9 @@ while True:
 
     # The tail length represents the number of apples collected.
     draw_score(len(snake.tail))
+
+    # Snake speed is the game's speed.
+    draw_speed(GAME_SPEED)
 
     # Collecting an apple schedules growth on the next snake update.
     # A new apple then appears for the player to collect.
