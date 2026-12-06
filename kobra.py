@@ -38,6 +38,7 @@ APPLE_COLOR = "#aa0000"
 ARENA_COLOR = "#202020"
 GRID_COLOR = "#3c3c3b"
 SCORE_COLOR = "#ffffff"
+HIGH_SCORE_COLOR = "#808080"
 MESSAGE_COLOR = "#808080"
 
 WINDOW_TITLE = "KobraPy"
@@ -196,6 +197,13 @@ def draw_score(score):
     )
     arena.blit(score_surface, score_rect)
 
+def draw_high_score(high_score):
+    """Draw the session high score in the lower left conner."""
+    high_score_surface = SMALL_FONT.render(f"HIGH SCORE {high_score}", True, HIGH_SCORE_COLOR)
+    high_score_rect = high_score_surface.get_rect(
+        bottomleft=(WIDTH / 32, HEIGHT * 0.97)
+    )
+    arena.blit(high_score_surface, high_score_rect)
 
 # Game objects.
 # A snake is made of a head and a list of tail segments.
@@ -353,6 +361,7 @@ draw_grid()
 sounds = load_sounds()
 snake = Snake()
 apple = Apple(snake)
+high_score = 0
 
 center_prompt(WINDOW_TITLE, "Press to start")
 
@@ -412,6 +421,10 @@ while True:
 
     # The tail length represents the number of apples collected.
     draw_score(len(snake.tail))
+
+    # Compare the current score and the session high score and draw it in the lower left conner
+    high_score = max(high_score, len(snake.tail))
+    draw_high_score(high_score)
 
     # Collecting an apple schedules growth on the next snake update.
     # A new apple then appears for the player to collect.
