@@ -17,6 +17,7 @@
 #   You should have received a copy of the GNU General Public License
 #   along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+import math
 import random
 import sys
 from pathlib import Path
@@ -41,6 +42,7 @@ MESSAGE_COLOR = "#808080"
 
 WINDOW_TITLE = "KobraPy"
 GAME_SPEED = 7  # Game-loop iterations per second.
+APPLE_LIFETIME_SECONDS = 10  # Time before an uneaten apple is replaced.
 
 
 # Set up Pygame.
@@ -58,6 +60,7 @@ FONT_PATH = ASSETS_DIR / "font" / "GetVoIP-Grotesque.ttf"
 
 BIG_FONT = pygame.font.Font(FONT_PATH, int(WIDTH / 8))
 SMALL_FONT = pygame.font.Font(FONT_PATH, int(WIDTH / 20))
+APPLE_TIMER_FONT = pygame.font.Font(FONT_PATH, GRID_SIZE // 3)
 
 pygame.display.set_caption(WINDOW_TITLE)
 
@@ -213,14 +216,30 @@ class Apple:
         ]
 
         self.rect = None
+        self.remaining_seconds = APPLE_LIFETIME_SECONDS
         if available_cells:
             x, y = random.choice(available_cells)
             self.rect = pygame.Rect(x, y, GRID_SIZE, GRID_SIZE)
 
+    def update(self, elapsed_seconds):
+        """Count down the apple's remaining lifetime."""
+        if self.rect is None:
+            return False
+
+        self.remaining_seconds = max(
+            0, self.remaining_seconds - elapsed_seconds
+        )
+        return self.remaining_seconds == 0
+
     def draw(self):
-        """Draw the apple."""
+        """Draw the apple and its remaining lifetime."""
         if self.rect is not None:
             pygame.draw.rect(arena, APPLE_COLOR, self.rect)
+            timer = APPLE_TIMER_FONT.render(
+                f"{math.ceil(self.remaining_seconds)}s", True, SCORE_COLOR
+            )
+            timer_rect = timer.get_rect(center=self.rect.center)
+            arena.blit(timer, timer_rect)
 
 
 # Start a game.
@@ -247,6 +266,7 @@ def start_game():
     return snake, apple
 
 snake, apple = start_game()
+previous_frame_time = pygame.time.get_ticks()
 
 
 # Main game loop.
@@ -285,10 +305,21 @@ while True:
                 snake.ymov = 0
                 snake.xmov = -1
 
-    # While paused, do not advance the snake or redraw the arena.
+    # Limit elapsed time to one normal frame so time spent waiting on a
+    # start or game-over prompt does not instantly expire a new apple.
+    current_frame_time = pygame.time.get_ticks()
+    elapsed_seconds = min(
+        (current_frame_time - previous_frame_time) / 1000,
+        1 / GAME_SPEED,
+    )
+    previous_frame_time = current_frame_time
+
+    # While paused, do not advance the snake, apple timer, or arena.
     # The existing objects are still displayed below.
     if game_on:
         snake.update()
+        if apple.update(elapsed_seconds):
+            apple = Apple(snake)
         arena.fill(ARENA_COLOR)
         draw_grid()
         apple.draw()
