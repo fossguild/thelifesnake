@@ -7,7 +7,7 @@ Public License, version 3 or later.
 TheLifeSnake — Programming Exercise
 ===================================
 
-KobraPy is a programming exercise based on KobraPy
+TheLifeSnake is a programming exercise based on KobraPy
 https://github.com/monacofj/kobrapy
 
 The software is inspired by the classic snake game of the
@@ -15,7 +15,7 @@ The software is inspired by the classic snake game of the
 can explore, modify, and extend.
 
 Originally developed to introduce undergraduate computer science students to
-open-source development practices and software project management, KobraPy
+open-source development practices and software project management, TheLifeSnake
 can also be used in other educational settings or for independent study.
 
 The exercise aims to help students:
@@ -24,7 +24,7 @@ The exercise aims to help students:
 - Gain hands-on experience with version control and project management tools.
 - Develop skills in collaborative development and project coordination.
 
-To this end, KobraPy provides a starter codebase alongside known bugs, feature
+To this end, TheLifeSnake provides a starter codebase alongside known bugs, feature
 requests, and suggested improvements. Students use these as a basis for setting
 up their own repositories, managing issues, submitting pull requests, discussing
 changes, and coordinating releases.
@@ -41,10 +41,10 @@ For the programming assignment and its objectives, see
 Contributing
 ------------
 
-Contributions to KobraPy itself are welcome. Please read
+Contributions toTheLifeSnake itself are welcome. Please read
 [`CONTRIBUTING.md`](CONTRIBUTING.md) before getting started.
 
-If you use KobraPy as the basis for a programming exercise, follow the
+If you use TheLifeSnake as the basis for a programming exercise, follow the
 instructions in `docs/exercise.md` to create and develop your own project.
 
 Feedback is welcome; feel free to contact the author by email.
