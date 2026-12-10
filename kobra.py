@@ -284,17 +284,6 @@ def leaderboard_screen(rows):
 
 
 def title_screen():
-    """Show the Title Screen. Return when the player selects Start."""
-    cursor = 0
-    while True:
-        choice = run_menu(WINDOW_TITLE, ["Start", "Options"], cursor)
-        if choice == 0:
-            return
-        options_screen()
-        cursor = 1
-
-
-def title_screen():
     """Show the title screen. Return when the player selects Start."""
     try:
         scores = load_scores()
