@@ -256,6 +256,33 @@ def options_screen():
             show_config_warning("Could not update config.json", error.strerror)
 
 
+def leaderboard_screen(rows):
+    """Show the saved scores until the player returns to the title screen."""
+    while True:
+        arena.fill(ARENA_COLOR)
+
+        title = SMALL_FONT.render("Leaderboard", True, SCORE_COLOR)
+        arena.blit(title, title.get_rect(center=(WIDTH // 2, HEIGHT // 10)))
+
+        for index, text in enumerate(rows):
+            line = SMALL_FONT.render(text, True, SCORE_COLOR)
+            y = HEIGHT // 5 + index * HEIGHT // 16
+            arena.blit(line, line.get_rect(center=(WIDTH // 2, y)))
+
+        back = SMALL_FONT.render("> Back <", True, SCORE_COLOR)
+        arena.blit(back, back.get_rect(center=(WIDTH // 2, 9 * HEIGHT // 10)))
+        pygame.display.update()
+
+        event = pygame.event.wait()
+        if event.type == pygame.QUIT:
+            quit_game()
+        elif event.type == pygame.KEYDOWN:
+            if event.key in (pygame.K_q, pygame.K_ESCAPE):
+                quit_game()
+            elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                return
+
+
 def title_screen():
     """Show the Title Screen. Return when the player selects Start."""
     cursor = 0
@@ -265,6 +292,30 @@ def title_screen():
             return
         options_screen()
         cursor = 1
+
+
+def title_screen():
+    """Show the title screen. Return when the player selects Start."""
+    try:
+        scores = load_scores()
+        rows = [f"{rank}.  {score}" for rank, score in enumerate(scores, start=1)]
+        if not rows:
+            rows = ["No scores yet."]
+    except (OSError, ValueError, RecursionError) as error:
+        print(f"Could not load the leaderboard: {error}", file=sys.stderr)
+        rows = ["Could not load scores."]
+
+    options = ["Start", "Options", "Leaderboard"]
+    cursor = 0
+    while True:
+        cursor = run_menu(WINDOW_TITLE, options, cursor)
+        if cursor == 0:
+            return
+        elif cursor == 1:
+            options_screen()
+        else:
+            leaderboard_screen(rows)
+
 
 def save_screenshot():
     """Save the current screen and return whether it succeeded."""
