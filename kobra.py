@@ -385,6 +385,8 @@ def record_score(score):
         raise ValueError("Expected a non-negative integer score")
 
     previous = load_scores()
+    if score == 0:
+        return previous
     updated = sorted([*previous, score], reverse=True)[:LEADERBOARD_LIMIT]
     if updated == previous:
         return previous
@@ -399,6 +401,14 @@ def record_score(score):
     finally:
         temp_path.unlink(missing_ok=True)
     return updated
+
+
+def save_match_score(score):
+    """Try to save a finished match without interrupting the game."""
+    try:
+        record_score(score)
+    except (OSError, ValueError, RecursionError) as error:
+        print(f"Could not save the match score: {error}", file=sys.stderr)
 
 
 def draw_final_score(final_score):
@@ -792,7 +802,12 @@ class Snake:
             # Play the game-over sound once. It keeps playing while the
             # prompt below waits for a key, and is not triggered again.
             play_sound("game_over")
-            draw_final_score(len(self.tail))
+            
+            # An apple collected on the previous step may not have grown the tail yet.
+            final_score = len(self.tail) + int(self.got_apple)
+            save_match_score(final_score)
+            draw_final_score(final_score)
+            
             key = center_prompt(
                     "Game Over", "Press to restart", "Press TAB for menu"
             )
@@ -1092,6 +1107,7 @@ while True:
         coins += 1
         apple = Apple(snake)
         if apple.rect is None:
+            save_match_score(len(snake.tail) + 1)
             center_prompt("You Win!", "Press to restart")
             show_grid = True
             snake = Snake()
