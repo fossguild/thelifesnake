@@ -67,6 +67,8 @@ DEFAULT_DIFFICULTY = 1  # Index of "Medium".
 
 # Selected options are stored next to the script, wherever it is run from.
 CONFIG_PATH = Path(__file__).resolve().parent / "config.json"
+LEADERBOARD_PATH = Path(__file__).resolve().parent / "leaderboard.json"
+LEADERBOARD_LIMIT = 10
 NOTICE_DURATION_MS = 2000  # Screenshot and configuration notices.
 
 
@@ -360,6 +362,43 @@ def load_config():
         difficulty_index = value
     else:
         show_config_warning("Invalid value in config.json", fallback)
+
+
+def load_scores():
+    """Load the ten best match scores, highest first."""
+    try:
+        with LEADERBOARD_PATH.open(encoding="utf-8") as file:
+            scores = json.load(file)
+    except FileNotFoundError:
+        return []
+
+    if not isinstance(scores, list) or not all(
+        type(score) is int and score >= 0 for score in scores
+    ):
+        raise ValueError("Invalid scores in leaderboard.json")
+    return sorted(scores, reverse=True)[:LEADERBOARD_LIMIT]
+
+
+def record_score(score):
+    """Record one finished match and return the updated top ten."""
+    if type(score) is not int or score < 0:
+        raise ValueError("Expected a non-negative integer score")
+
+    previous = load_scores()
+    updated = sorted([*previous, score], reverse=True)[:LEADERBOARD_LIMIT]
+    if updated == previous:
+        return previous
+
+    temp_path = LEADERBOARD_PATH.with_suffix(f".json.{os.getpid()}.tmp")
+    try:
+        with temp_path.open("w", encoding="utf-8") as file:
+            json.dump(updated, file)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(temp_path, LEADERBOARD_PATH)
+    finally:
+        temp_path.unlink(missing_ok=True)
+    return updated
 
 
 def draw_final_score(final_score):
