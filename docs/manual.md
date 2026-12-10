@@ -45,6 +45,10 @@ When returning to the project in a new terminal, activate the existing
 environment again; you do not need to reinstall Pygame. The `.venv`
 directory is excluded from version control.
 
+To set the initial speed, run `python kobra.py --speed 10`. The value is an
+integer in steps per second. The default is 6, values below 6 use 6, and
+values above 15 use 15. You can still select a different speed in Options.
+
 The Game
 --------
 

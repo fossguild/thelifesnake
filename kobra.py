@@ -17,6 +17,7 @@
 #   You should have received a copy of the GNU General Public License
 #   along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+import argparse
 import random
 import sys
 from datetime import datetime
@@ -50,7 +51,24 @@ RAINBOW_CHANCE = 0.10
 
 # Difficulty options: (label, game-loop iterations per second).
 DIFFICULTIES = (("Easy", 5), ("Medium", 7), ("Hard", 9))
-DEFAULT_DIFFICULTY = 1  # Index of "Medium".
+INITIAL_GAME_SPEED = 6
+LIMIT_GAME_SPEED = 15
+
+parser = argparse.ArgumentParser(description="Play KobraPy.")
+parser.add_argument(
+    "--speed", type=int, default=INITIAL_GAME_SPEED, metavar="N",
+    help=f"initial steps per second ({INITIAL_GAME_SPEED}–{LIMIT_GAME_SPEED}, "
+         f"default: {INITIAL_GAME_SPEED})",
+)
+initial_speed = max(INITIAL_GAME_SPEED, min(parser.parse_args().speed, LIMIT_GAME_SPEED))
+
+# Select the matching preset, or offer the startup speed alongside the presets.
+for difficulty_index, (_, speed) in enumerate(DIFFICULTIES):
+    if speed == initial_speed:
+        break
+else:
+    difficulty_index = len(DIFFICULTIES)
+    DIFFICULTIES += ((f"Startup ({initial_speed})", initial_speed),)
 
 
 # Set up Pygame.
@@ -90,11 +108,6 @@ games_played = 0  # Number of games finished since the program started.
 # Index into DIFFICULTIES. It is only changed in the Options screen, so
 # it is kept after a Game Over and restart. Closing the game resets it.
 difficulty_index = DEFAULT_DIFFICULTY
-
-# Index into DIFFICULTIES. It is only changed in the Options screen, so
-# it is kept after a Game Over and restart. Closing the game resets it.
-difficulty_index = DEFAULT_DIFFICULTY
-
 
 # Helper functions.
 # These functions handle reusable game actions and screen drawing.
