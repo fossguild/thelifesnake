@@ -160,24 +160,21 @@ def center_prompt(title, subtitle, hint=None, show_options=True):
     # Pause here until the player presses a key. The same prompt is used
     # when a new game starts and when a game ends.
     # The window-close event must also work while we are waiting.
-    while (event := pygame.event.wait()):
-        if event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_F12:
-                save_screenshot()
-                continue
-            if show_options and event.key == pygame.K_o:
-                configuration_panel()
-                return
-            break
+    while True:
+        event = pygame.event.wait()
         if event.type == pygame.QUIT:
             quit_game()
         if event.type != pygame.KEYDOWN:
+            continue
+
+        if event.key == pygame.K_F12:
+            save_screenshot()
             continue
         if event.key in (pygame.K_q, pygame.K_ESCAPE):
             quit_game()
         if show_options and event.key == pygame.K_o:
             configuration_panel()
-            continue
+            return
         return event.key
 
 
@@ -228,6 +225,8 @@ def run_menu(title, options, cursor=0, chosen=None):
         if event.type == pygame.KEYDOWN:
             if event.key in (pygame.K_q, pygame.K_ESCAPE):
                 quit_game()
+            elif event.key == pygame.K_F12:
+                save_screenshot()
             elif event.key == pygame.K_o:
                 configuration_panel()
             elif event.key in (pygame.K_UP, pygame.K_w, pygame.K_KP8):
@@ -272,6 +271,7 @@ def title_screen():
             return
         options_screen()
         cursor = 1
+
 
 def save_screenshot():
     """Save the current screen and return whether it succeeded."""
@@ -558,6 +558,7 @@ def draw_score(score):
     )
     arena.blit(score_surface, score_rect)
 
+
 def draw_high_score(high_score):
     """Draw the session high score in the lower left corner."""
     high_score_surface = SMALL_FONT.render(f"HIGH SCORE {high_score}", True, HIGH_SCORE_COLOR)
@@ -565,6 +566,7 @@ def draw_high_score(high_score):
         bottomleft=(WIDTH / 32, HEIGHT * 0.97)
     )
     arena.blit(high_score_surface, high_score_rect)
+
 
 def draw_coins(coins):
     """Draw the session coin count in the upper right corner."""
@@ -1038,25 +1040,6 @@ def main():
             elif event.key in (pygame.K_LEFT, pygame.K_a, pygame.K_KP4):
                 snake.ymov = 0
                 snake.xmov = -1
-
-    # Limit elapsed time to one normal frame so time spent waiting on a
-    # start or game-over prompt does not instantly expire a new apple.
-    current_frame_time = pygame.time.get_ticks()
-    elapsed_seconds = min(
-        (current_frame_time - previous_frame_time) / 1000,
-        1 / GAME_SPEED,
-    )
-    previous_frame_time = current_frame_time
-
-    # While paused, do not advance the snake, apple timer, or arena.
-    # The existing objects are still displayed below.
-    if game_on:
-        snake.update()
-        if apple.update(elapsed_seconds):
-            apple = Apple(snake)
-        arena.fill(ARENA_COLOR)
-        draw_grid()
-        apple.draw()
 
         current_frame_time = pygame.time.get_ticks()
         elapsed_seconds = max(
