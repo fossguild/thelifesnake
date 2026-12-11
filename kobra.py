@@ -225,6 +225,8 @@ def run_menu(title, options, cursor=0, chosen=None):
         if event.type == pygame.KEYDOWN:
             if event.key in (pygame.K_q, pygame.K_ESCAPE):
                 quit_game()
+            elif event.key == pygame.K_F12:
+                save_screenshot()
             elif event.key == pygame.K_o:
                 configuration_panel()
             elif event.key in (pygame.K_UP, pygame.K_w, pygame.K_KP8):
@@ -269,6 +271,7 @@ def title_screen():
             return
         options_screen()
         cursor = 1
+
 
 def save_screenshot():
     """Save the current screen and return whether it succeeded."""
@@ -555,6 +558,7 @@ def draw_score(score):
     )
     arena.blit(score_surface, score_rect)
 
+
 def draw_high_score(high_score):
     """Draw the session high score in the lower left corner."""
     high_score_surface = SMALL_FONT.render(f"HIGH SCORE {high_score}", True, HIGH_SCORE_COLOR)
@@ -562,6 +566,7 @@ def draw_high_score(high_score):
         bottomleft=(WIDTH / 32, HEIGHT * 0.97)
     )
     arena.blit(high_score_surface, high_score_rect)
+
 
 def draw_coins(coins):
     """Draw the session coin count in the upper right corner."""
