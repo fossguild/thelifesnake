@@ -36,6 +36,10 @@ DEAD_HEAD_COLOR = "#4b0082"
 TAIL_COLOR = "#00ff00"
 APPLE_COLOR = "#aa0000"
 ARENA_COLOR = "#202020"
+MENU_TEXT_COLOR = "#ffffff"
+MENU_SELECTED_COLOR = "#00ff00"
+MENU_DISABLED_COLOR = "#555555"
+MENU_PRESSED_COLOR = "#008800"
 GRID_COLOR = "#3c3c3b"
 SCORE_COLOR = "#ffffff"
 MESSAGE_COLOR = "#808080"
@@ -115,6 +119,74 @@ def draw_grid():
             rect = pygame.Rect(x, y, GRID_SIZE, GRID_SIZE)
             pygame.draw.rect(arena, GRID_COLOR, rect, 1)
 
+def draw_centered_text(text, font, color, y_pos):
+    """Render centered text and return its bounding Rect."""
+    surface = font.render(text, True, color)
+    rect = surface.get_rect(center=(WIDTH / 2, y_pos))
+    arena.blit(surface, rect)
+    return rect
+
+def main_menu():
+    """Run the initial menu screen until the player starts a game."""
+    options = [
+        {"label": "Choose game mode", "enabled": True, "y": HEIGHT * 0.45},
+        {"label": "How to play", "enabled": True, "y": HEIGHT * 0.57},
+        {"label": "Credits", "enabled": True, "y": HEIGHT * 0.69},
+    ]
+    enabled_indices = [i for i, opt in enumerate(options) if opt["enabled"]]
+    selected_pos = 0
+    pressed_index = None
+
+    while True:
+        arena.fill(ARENA_COLOR)
+        draw_centered_text(WINDOW_TITLE, BIG_FONT, SCORE_COLOR, HEIGHT * 0.22)
+
+        rects = {}
+        active_index = enabled_indices[selected_pos]
+        for i, opt in enumerate(options):
+            if not opt["enabled"]:
+                color = MENU_DISABLED_COLOR
+            elif i == pressed_index:
+                color = MENU_PRESSED_COLOR
+            elif i == active_index:
+                color = MENU_SELECTED_COLOR
+            else:
+                color = MENU_TEXT_COLOR
+
+            rects[i] = draw_centered_text(
+                opt["label"], SMALL_FONT, color, opt["y"]
+            )
+
+        pygame.display.update()
+
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                pygame.quit()
+                sys.exit()
+
+            if event.type == pygame.KEYDOWN:
+                if event.key in (pygame.K_q, pygame.K_ESCAPE):
+                    pygame.quit()
+                    sys.exit()
+                elif event.key == pygame.K_TAB:
+                    step = -1 if (event.mod & pygame.KMOD_SHIFT) else 1
+                    selected_pos = (selected_pos + step) % len(enabled_indices)
+                elif event.key == pygame.K_RETURN:
+                    if enabled_indices[selected_pos] == 0:
+                        return
+
+            if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                for i in enabled_indices:
+                    if rects[i].collidepoint(event.pos):
+                        pressed_index = i
+                        selected_pos = enabled_indices.index(i)
+
+            if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
+                if pressed_index is not None:
+                    if rects[pressed_index].collidepoint(event.pos):
+                        if pressed_index == 0:
+                            return
+                    pressed_index = None
 
 # Game objects.
 # A snake is made of a head and a list of tail segments.
@@ -257,6 +329,7 @@ def start_game():
 
     return snake, apple
 
+main_menu()
 snake, apple = start_game()
 
 
