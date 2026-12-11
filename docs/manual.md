@@ -85,6 +85,8 @@ Controls
   or pause, a successful save shows `Screenshot saved` for about two seconds.
   Pressing F12 again restarts the timer after a successful save. The message
   disappears even while paused and is not included in screenshots.
+- **M:** Mute or unmute all sound effects. Works during gameplay, while paused,
+  and on the title and game over screens.
 - **C:** Cycle the snake's color during play: green, yellow, blue, purple, then
   back to green. The selected color is kept when you restart a game.
 - **P:** Pause or resume the game.
