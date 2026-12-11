@@ -160,24 +160,21 @@ def center_prompt(title, subtitle, hint=None, show_options=True):
     # Pause here until the player presses a key. The same prompt is used
     # when a new game starts and when a game ends.
     # The window-close event must also work while we are waiting.
-    while (event := pygame.event.wait()):
-        if event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_F12:
-                save_screenshot()
-                continue
-            if show_options and event.key == pygame.K_o:
-                configuration_panel()
-                return
-            break
+    while True:
+        event = pygame.event.wait()
         if event.type == pygame.QUIT:
             quit_game()
         if event.type != pygame.KEYDOWN:
+            continue
+
+        if event.key == pygame.K_F12:
+            save_screenshot()
             continue
         if event.key in (pygame.K_q, pygame.K_ESCAPE):
             quit_game()
         if show_options and event.key == pygame.K_o:
             configuration_panel()
-            continue
+            return
         return event.key
 
 
