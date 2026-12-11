@@ -1039,25 +1039,6 @@ def main():
                 snake.ymov = 0
                 snake.xmov = -1
 
-    # Limit elapsed time to one normal frame so time spent waiting on a
-    # start or game-over prompt does not instantly expire a new apple.
-    current_frame_time = pygame.time.get_ticks()
-    elapsed_seconds = min(
-        (current_frame_time - previous_frame_time) / 1000,
-        1 / GAME_SPEED,
-    )
-    previous_frame_time = current_frame_time
-
-    # While paused, do not advance the snake, apple timer, or arena.
-    # The existing objects are still displayed below.
-    if game_on:
-        snake.update()
-        if apple.update(elapsed_seconds):
-            apple = Apple(snake)
-        arena.fill(ARENA_COLOR)
-        draw_grid()
-        apple.draw()
-
         current_frame_time = pygame.time.get_ticks()
         elapsed_seconds = max(
             0, (current_frame_time - previous_frame_time) / 1000
