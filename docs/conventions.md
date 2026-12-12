@@ -1,13 +1,15 @@
-Contributing to <Name> ==============================
+Contributing to TheLifeSnake
+============================
 
-<Name> is open source, and you are welcome and encouraged to contribute.
+TheLifeSnake is open source, and you are welcome and encouraged to contribute.
 
 The following guidelines outline how to get started.
 
 Contribution Workflow
 ------------------------------
 
-The official <Name> repository is at https://github.com/<proj_repo>
+The official TheLifeSnake repository is at https://github.com/fossguild/thelifesnake
+
 
 Before contributing, make sure you have read the essential documentation:
 
@@ -23,7 +25,7 @@ to address.
    contribution procedure:
 
 * fork the project on GitHub * create a branch for the issue * make your changes
-in that branch * create a pull request for <Name>
+in that branch * create a pull request for TheLifeSnake
 
 Do not submit a PR/MR unrelated to an open issue. Ensure your contribution
 complies with the project’s conventions (see below).
@@ -72,7 +74,7 @@ your name added to the copyright notice [1] and to the `AUTHORS` file, if you
 wish.
 
 By submitting your contribution, you agree it will be available under the same
-license as <Name> (GNU GPL v3 or later).
+license as TheLifeSnake (GNU GPL v3 or later).
 
 Branch Naming
 ------------------------------

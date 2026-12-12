@@ -1,7 +1,7 @@
-KobraPy Manual
+TheLifeSnake Manual
 ==============
 
-KobraPy is a simple Python implementation of the classic snake game.
+TheLifeSnake is a simple Python implementation of the classic snake game.
 
 Requirements
 ------------
@@ -19,7 +19,7 @@ alongside it. If `pygame` is already installed in your environment, run
 Setup and Running
 -----------------
 
-Run the following commands from the KobraPy project directory. A virtual
+Run the following commands from the TheLifeSnake project directory. A virtual
 environment keeps Pygame separate from other Python projects and from your
 system Python installation.
 
@@ -57,15 +57,18 @@ The snake's current movement direction (`UP`, `DOWN`, `LEFT`, or `RIGHT`) is
 also displayed in the lower right corner and updates as you steer.
 
 But beware! The arena borders are electrified, and the snake is poisonous to
-itself. Hitting a wall or biting its own tail ends the game.
+itself. Hitting a wall or biting its own tail ends the game. Edge wrapping can
+be enabled in the options panel to make the snake reappear on the opposite
+side instead.
 
 The goal is simple: eat as many apples as you can. When the game ends, the
 Game Over screen shows your final score.
 
 Before a game starts, press **O** on the start screen to open the options
 panel. Use **Up/Down** to select an option and **Left/Right** to change its
-value. The panel lets you adjust the snake's speed and the number of apples
-present at once. The defaults are a speed of 7 and one apple. Press **Enter**
+value. The panel lets you adjust the snake's speed, the number of apples
+present at once, and whether the snake wraps around the arena edges. The
+defaults are a speed of 7, one apple, and edge wrapping off. Press **Enter**
 to start the game.
 Leaderboard
 -----------
@@ -103,6 +106,11 @@ Controls
   disappears even while paused and is not included in screenshots.
 - **C:** Cycle the snake's color during play: green, yellow, blue, purple, then
   back to green. The selected color is kept when you restart a game.
+- **Shift (hold):** Make the snake move faster while the key is held. The speed
+  is multiplied by 2 (`SPEED_BOOST_FACTOR`), up to the maximum game speed of 30
+  (`BOOST_MAX_SPEED`), and it never drops below the normal speed. At the
+  maximum speed, Shift has no further effect. It has no effect while the game
+  is paused or when the window is not focused.
 - **P:** Pause or resume the game.
 - **Q or Escape:** Quit the game.
 
@@ -114,5 +122,5 @@ a new game.
 Programming Exercise
 --------------------
 
-For instructions on using KobraPy as a programming exercise, see
+For instructions on using TheLifeSnake as a programming exercise, see
 [`docs/exercise.md`](exercise.md).

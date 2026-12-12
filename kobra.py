@@ -56,6 +56,8 @@ GAME_SPEED = 7  # Game-loop iterations per second.
 APPLE_LIFETIME_SECONDS = 10  # Time before an uneaten apple is replaced.
 MIN_GAME_SPEED = 1
 MAX_GAME_SPEED = 30
+SPEED_BOOST_FACTOR = 2.0
+BOOST_MAX_SPEED = MAX_GAME_SPEED
 MAX_APPLE_COUNT = WIDTH // GRID_SIZE * (HEIGHT // GRID_SIZE)
 SKIN_ROLL_COST = 5
 ROULETTE_STEPS = 14
@@ -86,9 +88,6 @@ ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 AUDIO_DIR = ASSETS_DIR / "audio"
 FONT_PATH = ASSETS_DIR / "font" / "GetVoIP-Grotesque.ttf"
 
-BIG_FONT = pygame.font.Font(FONT_PATH, int(WIDTH / 8))
-SMALL_FONT = pygame.font.Font(FONT_PATH, int(WIDTH / 20))
-APPLE_TIMER_FONT = pygame.font.Font(FONT_PATH, GRID_SIZE // 3)
 APPLE_SOUND_1_PATH = AUDIO_DIR / "APPLE_SOUND_1.mp3"
 APPLE_SOUND_2_PATH = AUDIO_DIR / "APPLE_SOUND_2.mp3"
 APPLE_SOUND_3_PATH = AUDIO_DIR / "APPLE_SOUND_3.mp3"
@@ -100,9 +99,11 @@ SCREENSHOT_DIR = Path(__file__).resolve().parent / "screenshots"
 try:
     BIG_FONT = pygame.font.Font(FONT_PATH, int(WIDTH / 8))
     SMALL_FONT = pygame.font.Font(FONT_PATH, int(WIDTH / 20))
-except FileNotFoundError:
+    APPLE_TIMER_FONT = pygame.font.Font(FONT_PATH, GRID_SIZE // 3)
+except (FileNotFoundError, pygame.error):
     BIG_FONT = pygame.font.Font(None, int(WIDTH / 8))
     SMALL_FONT = pygame.font.Font(None, int(WIDTH / 20))
+    APPLE_TIMER_FONT = pygame.font.Font(None, GRID_SIZE // 3)
 
 pygame.display.set_caption(WINDOW_TITLE)
 
@@ -110,15 +111,20 @@ game_on = True
 game_speed = GAME_SPEED
 apple_count = 1
 show_grid = True
-games_played = 0  # Number of games finished since the program started.
-
-# Index into DIFFICULTIES. It is changed in the Options screen and saved
-# to CONFIG_PATH, so it persists between game launches.
+wrap_enabled = False  # Wrap around the arena edges instead of dying.
+games_played = 0
 difficulty_index = DEFAULT_DIFFICULTY
-
-# Text of the current configuration warning, and when it expires.
 config_warning = ()
 config_warning_until = 0
+high_score = 0
+coins = 0
+head_color, tail_color = SNAKE_PALETTES[0]
+selected_palette_index = 0
+pause_message = ""
+roulette_skins = []
+roulette_step = 0
+roulette_next_ms = 0
+sounds = {}
 
 
 # Helper functions.
@@ -170,11 +176,14 @@ def center_prompt(title, subtitle, hint=None, show_options=True):
             break
         if event.type == pygame.QUIT:
             quit_game()
-
-    if event.key in (pygame.K_q, pygame.K_ESCAPE):
-        quit_game()
-
-    return event.key
+        if event.type != pygame.KEYDOWN:
+            continue
+        if event.key in (pygame.K_q, pygame.K_ESCAPE):
+            quit_game()
+        if show_options and event.key == pygame.K_o:
+            configuration_panel()
+            continue
+        return event.key
 
 
 def draw_menu(title, options, cursor, chosen=None):
@@ -224,6 +233,8 @@ def run_menu(title, options, cursor=0, chosen=None):
         if event.type == pygame.KEYDOWN:
             if event.key in (pygame.K_q, pygame.K_ESCAPE):
                 quit_game()
+            elif event.key == pygame.K_o:
+                configuration_panel()
             elif event.key in (pygame.K_UP, pygame.K_w, pygame.K_KP8):
                 cursor = (cursor - 1) % len(options)
             elif event.key in (pygame.K_DOWN, pygame.K_s, pygame.K_KP2):
@@ -238,7 +249,7 @@ def run_menu(title, options, cursor=0, chosen=None):
 
 def options_screen():
     """Let the player choose the difficulty, or go back."""
-    global difficulty_index
+    global difficulty_index, game_speed
 
     labels = [label for label, _ in DIFFICULTIES] + ["Back"]
     back_index = len(DIFFICULTIES)
@@ -249,11 +260,12 @@ def options_screen():
         if choice == back_index:
             return
         difficulty_index = choice
+        game_speed = DIFFICULTIES[difficulty_index][1]
         cursor = choice
         try:
             save_config()
         except OSError as error:
-            show_config_warning("Could not update config.json", error.strerror)
+            show_config_warning("Could not update config.json", str(error))
 
 
 def leaderboard_screen(rows):
@@ -350,12 +362,18 @@ def draw_config_warning(top=HEIGHT // 5):
 
 def save_config():
     """Write the current options atomically. Raise OSError on failure."""
+    data = {
+        "difficulty": difficulty_index,
+        "game_speed": game_speed,
+        "apple_count": apple_count,
+        "wrap": wrap_enabled,
+    }
     # The temporary file must be in the same directory as the target,
     # so that os.replace() can swap them atomically.
     temp_path = CONFIG_PATH.with_name(f"{CONFIG_PATH.name}.{os.getpid()}.tmp")
     try:
         with open(temp_path, "w", encoding="utf-8") as file:
-            json.dump({"difficulty": difficulty_index}, file)
+            json.dump(data, file)
             file.flush()
             os.fsync(file.fileno())
         os.replace(temp_path, CONFIG_PATH)
@@ -369,10 +387,13 @@ def save_config():
 
 def load_config():
     """Load the stored options, creating the file on a fresh launch."""
-    global difficulty_index
+    global apple_count, difficulty_index, game_speed, wrap_enabled
 
     difficulty_index = DEFAULT_DIFFICULTY
-    fallback = f"Using {DIFFICULTIES[DEFAULT_DIFFICULTY][0]}"
+    game_speed = DIFFICULTIES[DEFAULT_DIFFICULTY][1]
+    apple_count = 1
+    wrap_enabled = False
+    fallback = f"Using {DIFFICULTIES[DEFAULT_DIFFICULTY][0]} difficulty"
 
     try:
         with open(CONFIG_PATH, encoding="utf-8") as file:
@@ -395,13 +416,35 @@ def load_config():
         show_config_warning("config.json is corrupted", fallback)
         return
 
-    value = data.get("difficulty") if isinstance(data, dict) else None
+    if not isinstance(data, dict):
+        show_config_warning("Invalid config.json format", fallback)
+        return
 
     # type() rather than isinstance(), because bool is a subclass of int.
-    if type(value) is int and 0 <= value < len(DIFFICULTIES):
-        difficulty_index = value
-    else:
-        show_config_warning("Invalid value in config.json", fallback)
+    saved_difficulty = data.get("difficulty")
+    if type(saved_difficulty) is int and 0 <= saved_difficulty < len(DIFFICULTIES):
+        difficulty_index = saved_difficulty
+        game_speed = DIFFICULTIES[difficulty_index][1]
+    elif "difficulty" in data:
+        show_config_warning("Invalid difficulty in config.json", fallback)
+
+    saved_speed = data.get("game_speed")
+    if type(saved_speed) is int and MIN_GAME_SPEED <= saved_speed <= MAX_GAME_SPEED:
+        game_speed = saved_speed
+    elif "game_speed" in data:
+        show_config_warning("Invalid game speed in config.json", fallback)
+
+    saved_apple_count = data.get("apple_count")
+    if type(saved_apple_count) is int and 1 <= saved_apple_count <= MAX_APPLE_COUNT:
+        apple_count = saved_apple_count
+    elif "apple_count" in data:
+        show_config_warning("Invalid apple count in config.json", fallback)
+
+    saved_wrap = data.get("wrap")
+    if type(saved_wrap) is bool:
+        wrap_enabled = saved_wrap
+    elif "wrap" in data:
+        show_config_warning("Invalid wrap option in config.json", "Edge wrap disabled")
 
 
 def load_scores():
@@ -470,9 +513,21 @@ def draw_grid():
             pygame.draw.rect(arena, GRID_COLOR, rect, 1)
 
 
+def boosted_speed():
+    """Return the game speed, raised while Shift is held."""
+    speed = game_speed
+    shift_held = pygame.key.get_mods() & pygame.KMOD_SHIFT
+
+    if shift_held and pygame.key.get_focused():
+        boosted = int(speed * SPEED_BOOST_FACTOR)
+        speed = max(speed, min(boosted, BOOST_MAX_SPEED))
+        
+    return speed
+
+
 def configuration_panel():
     """Let the player configure the game before starting a new game."""
-    global apple_count, game_speed
+    global apple_count, game_speed, wrap_enabled
 
     selected_option = 0
     while True:
@@ -485,6 +540,7 @@ def configuration_panel():
         options = (
             f"Snake speed: {game_speed}",
             f"Apples at once: {apple_count}",
+            f"Wrap at edges: {'On' if wrap_enabled else 'Off'}",
         )
         for index, option in enumerate(options):
             prefix = "> " if index == selected_option else "  "
@@ -512,21 +568,23 @@ def configuration_panel():
 
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
-                pygame.quit()
-                sys.exit()
+                quit_game()
 
             if event.type != pygame.KEYDOWN:
                 continue
 
             if event.key in (pygame.K_q, pygame.K_ESCAPE):
-                pygame.quit()
-                sys.exit()
+                quit_game()
             if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                try:
+                    save_config()
+                except OSError as error:
+                    show_config_warning("Could not update config.json", str(error))
                 return
             if event.key == pygame.K_UP:
-                selected_option = (selected_option - 1) % 2
+                selected_option = (selected_option - 1) % len(options)
             elif event.key == pygame.K_DOWN:
-                selected_option = (selected_option + 1) % 2
+                selected_option = (selected_option + 1) % len(options)
             elif event.key in (pygame.K_LEFT, pygame.K_RIGHT):
                 change = -1 if event.key == pygame.K_LEFT else 1
                 if selected_option == 0:
@@ -534,11 +592,13 @@ def configuration_panel():
                         MAX_GAME_SPEED,
                         max(MIN_GAME_SPEED, game_speed + change),
                     )
-                else:
+                elif selected_option == 1:
                     apple_count = min(
                         MAX_APPLE_COUNT,
                         max(1, apple_count + change),
                     )
+                else:
+                    wrap_enabled = not wrap_enabled
 
         clock.tick(30)
 
@@ -557,48 +617,44 @@ def draw_games_played(count):
 # Load all sound effects files as pygame pygame.mixer.Sound objects
 # Returns a dictionary of lists of Sound objects
 def load_sounds():
-    if(pygame.mixer.get_init()):
-        apple1 = pygame.mixer.Sound(str(APPLE_SOUND_1_PATH))
-        apple2 = pygame.mixer.Sound(str(APPLE_SOUND_2_PATH))
-        apple3 = pygame.mixer.Sound(str(APPLE_SOUND_3_PATH))
-        apple4 = pygame.mixer.Sound(str(APPLE_SOUND_4_PATH))
-        loaded = {"apple": [apple1, apple2, apple3, apple4]}
+    if not pygame.mixer.get_init():
+        return {}
 
-        # The game works without the game-over sound, so a missing or
-        # unreadable file is not fatal: the key is simply left out and
-        # play_sound() ignores it.
-        try:
-            game_over = pygame.mixer.Sound(str(GAME_OVER_SOUND_PATH))
-            loaded["game_over"] = [game_over]
-        except (FileNotFoundError, pygame.error) as error:
-            print(f"Could not load game-over sound: {error}", file=sys.stderr)
+    loaded = {}
+    for key, paths in (
+        ("apple", (
+            APPLE_SOUND_1_PATH,
+            APPLE_SOUND_2_PATH,
+            APPLE_SOUND_3_PATH,
+            APPLE_SOUND_4_PATH,
+        )),
+        ("game_over", (GAME_OVER_SOUND_PATH,)),
+    ):
+        for path in paths:
+            try:
+                loaded.setdefault(key, []).append(
+                    pygame.mixer.Sound(str(path))
+                )
+            except (OSError, pygame.error) as error:
+                print(f"Could not load sound {path}: {error}", file=sys.stderr)
 
-        return loaded
-
-    return {}
+    return loaded
 
 
 # Play a sound from the global dictionary of sounds
 def play_sound(key, index=-1):
-    global sounds
-
-    if key in sounds:
-        sound_list = sounds[key]
-        n_sounds = len(sound_list)
-
-        # Play a random sound from the list and return its index
-        if index < 0:
-            i = random.randint(0, n_sounds-1)
-            sound_list[i].play()
-            return i
-
-        # Play the specified sound, if it exists, and returns list size
-        else:
-            if n_sounds > index:
-                sound_list[index].play()
-            return n_sounds
-    else:
+    sound_list = sounds.get(key, [])
+    if not sound_list:
         return -1
+
+    if index < 0:
+        index = random.randrange(len(sound_list))
+        sound_list[index].play()
+        return index
+
+    if index < len(sound_list):
+        sound_list[index].play()
+    return len(sound_list)
 
 
 # Stop every sound of a key in the global dictionary of sounds
@@ -677,16 +733,18 @@ def roll_skin():
 
 def finish_roulette_if_spinning():
     """Apply the final rolled skin immediately if the pause menu closes."""
-    global head_color, tail_color, roulette_skins
+    global head_color, selected_palette_index, tail_color, roulette_skins
 
     if roulette_skins:
         head_color, tail_color = roulette_skins[-1]
+        selected_palette_index = _palette_index(head_color, tail_color)
         roulette_skins = []
 
 
 def update_roulette():
     """Step through rolled colors with a slowing delay."""
-    global head_color, tail_color, pause_message, roulette_skins, roulette_step, roulette_next_ms
+    global head_color, pause_message, roulette_skins, roulette_step
+    global roulette_next_ms, selected_palette_index, tail_color
 
     if not roulette_skins:
         return
@@ -696,6 +754,7 @@ def update_roulette():
         return
 
     head_color, tail_color = roulette_skins[roulette_step]
+    selected_palette_index = _palette_index(head_color, tail_color)
     roulette_step += 1
 
     if roulette_step >= len(roulette_skins):
@@ -764,12 +823,23 @@ def draw_direction(snake):
     )
     arena.blit(direction_surface, direction_rect)
 
+
+def _palette_index(head, tail):
+    """Return a palette index for a built-in skin, or -1 for a custom skin."""
+    try:
+        return SNAKE_PALETTES.index((head, tail))
+    except ValueError:
+        return -1
+
+
 # Game objects.
 # A snake is made of a head and a list of tail segments.
 class Snake:
     """Track the snake's segments, movement, and collisions."""
 
     def __init__(self):
+        global head_color, selected_palette_index, tail_color
+
         self.x = random.randrange(2 * GRID_SIZE, WIDTH - 2 * GRID_SIZE, GRID_SIZE)
         self.y = random.randrange(2 * GRID_SIZE, HEIGHT - 2 * GRID_SIZE, GRID_SIZE)
 
@@ -781,12 +851,25 @@ class Snake:
         self.tail = []
         self.alive = True
         self.got_apple = False
+        self.curr_apple_sound = 0
+        self.palette_index = selected_palette_index
+        self.head_color, self.tail_color = head_color, tail_color
         self.palette_index = 0
         self.curr_apple_sound = -1
 
     def cycle_color(self):
         """Select the next palette, wrapping back to green."""
-        self.palette_index = (self.palette_index + 1) % len(SNAKE_PALETTES)
+        global head_color, selected_palette_index, tail_color
+
+        if selected_palette_index < 0:
+            selected_palette_index = 0
+        else:
+            selected_palette_index = (
+                selected_palette_index + 1
+            ) % len(SNAKE_PALETTES)
+        self.palette_index = selected_palette_index
+        self.head_color, self.tail_color = SNAKE_PALETTES[selected_palette_index]
+        head_color, tail_color = self.head_color, self.tail_color
 
     def _set_random_direction(self):
         """Choose a direction with at least half the grid as clearance."""
@@ -801,97 +884,53 @@ class Snake:
         self.xmov, self.ymov = random.choice(safe_directions)
 
     def get_apple(self):
-        """Update snake internal state and play a sound in a rotating manner"""
+        """Grow on the next move and play the next available apple sound."""
         self.got_apple = True
         n_apple_sounds = play_sound("apple", self.curr_apple_sound)
-        self.curr_apple_sound = (self.curr_apple_sound + 1) % n_apple_sounds
-
+        if n_apple_sounds > 0:
+            self.curr_apple_sound = (self.curr_apple_sound + 1) % n_apple_sounds
 
     def update(self):
-        """Check collisions, restart if needed, and move the snake."""
-        global apple, show_grid, games_played
+        """Advance one cell, marking the snake dead if the move collides."""
+        if not self.alive:
+            return False
 
-        # The head must not leave the arena. Check where the next move
-        # would take it, so the snake dies at the wall, still visible.
-        next_x = self.head.x + self.xmov * GRID_SIZE
-        next_y = self.head.y + self.ymov * GRID_SIZE
-        if next_x not in range(0, WIDTH) or next_y not in range(0, HEIGHT):
-            self.alive = False
-
-        # Every tail segment occupies one cell. If the head shares that
-        # cell, the snake has bitten itself.
-        for square in self.tail:
-            if self.head.x == square.x and self.head.y == square.y:
-                self.alive = False
-
-        # Moving back onto the first tail segment is also a self-collision.
-        # Otherwise, a one-segment tail would just swap places with the head.
         next_head = self.head.move(
             self.xmov * GRID_SIZE, self.ymov * GRID_SIZE
         )
-        if self.tail and next_head == self.tail[0]:
+        if not (0 <= next_head.x < WIDTH and 0 <= next_head.y < HEIGHT):
+            if not wrap_enabled:
+                self.alive = False
+                return False
+            # Wrap around: leave one edge and reappear at the opposite one.
+            next_head.x %= WIDTH
+            next_head.y %= HEIGHT
+
+        # A direct reversal into the segment immediately behind the head is
+        # treated as a collision, including when the snake has length one.
+        if self.tail and next_head.colliderect(self.tail[0]):
             self.alive = False
+            return False
 
-        # Starting over here keeps the same Snake object in use. Fresh
-        # apples are created for the restarted game.
-        if not self.alive:
-            pygame.draw.rect(arena, DEAD_HEAD_COLOR, snake.head)
-            # Count this finished game and show the total on the Game Over screen.
-            games_played += 1
-            draw_games_played(games_played)
-            # Play the game-over sound once. It keeps playing while the
-            # prompt below waits for a key, and is not triggered again.
-            play_sound("game_over")
-            
-            # An apple collected on the previous step may not have grown the tail yet.
-            final_score = len(self.tail) + int(self.got_apple)
-            save_match_score(final_score)
-            draw_final_score(final_score)
-            
-            key = center_prompt(
-                    "Game Over", "Press to restart", "Press TAB for menu"
-            )
+        # The last segment vacates its cell on a normal move, but not when
+        # the snake is growing after eating an apple.
+        occupied_tail = self.tail if self.got_apple else self.tail[:-1]
+        if any(next_head.colliderect(segment) for segment in occupied_tail):
+            self.alive = False
+            return False
 
-            # The player left the Game Over screen: cut the sound at once.
-            stop_sound("game_over")
-            show_grid = True
-
-            # Choose a new random position and direction.
-            self.x = random.randrange(2 * GRID_SIZE, WIDTH - 2 * GRID_SIZE, GRID_SIZE)
-            self.y = random.randrange(2 * GRID_SIZE, HEIGHT - 2 * GRID_SIZE, GRID_SIZE)
-            self.head = pygame.Rect(self.x, self.y, GRID_SIZE, GRID_SIZE)
-            self.tail = []
-            self._set_random_direction()
-            self.alive = True
+        self.tail.insert(0, self.head.copy())
+        if self.got_apple:
             self.got_apple = False
+        elif self.tail:
+            self.tail.pop()
 
-            apples = create_apples(self, apple_count)
-
-            # TAB goes back to the Title Screen, where the difficulty can
-            # be changed. Any other key restarts right away.
-            if key == pygame.K_TAB:
-                title_screen()
-
-        # To make the tail follow, remember where the head was before
-        # moving it. Normally the last tail segment is then removed, so
-        # the snake's length stays the same. After eating an apple, keep
-        # that segment for one turn instead: this makes the snake grow.
-        if self.xmov or self.ymov:
-            self.tail.insert(
-                0, pygame.Rect(self.head.x, self.head.y, GRID_SIZE, GRID_SIZE)
-            )
-
-            if self.got_apple:
-                self.got_apple = False
-            else:
-                self.tail.pop()
-
-            # Multiplying by GRID_SIZE moves exactly one whole grid cell.
-            self.head.x += self.xmov * GRID_SIZE
-            self.head.y += self.ymov * GRID_SIZE
+        self.head = next_head
+        self.x, self.y = self.head.topleft
+        return True
 
 
-def choose_apple_position(snake):
+def choose_apple_position(snake, other_apples=()):
     """Return a random free cell for a new apple, or None if none is left.
 
     A free cell is a grid cell inside the arena that is not occupied by
@@ -901,6 +940,11 @@ def choose_apple_position(snake):
     occupied_cells = {(snake.head.x, snake.head.y)}
     occupied_cells.update(
         (segment.x, segment.y) for segment in snake.tail
+    )
+    occupied_cells.update(
+        (apple.rect.x, apple.rect.y)
+        for apple in other_apples
+        if apple.rect is not None
     )
     available_cells = [
         (x, y)
@@ -918,31 +962,13 @@ class Apple:
     """Represent an apple in the arena."""
 
     def __init__(self, snake, other_apples=()):
-        # Choose from valid grid cells not occupied by the snake or apples.
-        occupied_cells = {(snake.head.x, snake.head.y)}
-        occupied_cells.update(
-            (segment.x, segment.y) for segment in snake.tail
-        )
-        occupied_cells.update(
-            (apple.rect.x, apple.rect.y)
-            for apple in other_apples
-            if apple.rect is not None
-        )
-        available_cells = [
-            (x, y)
-            for x in range(0, WIDTH, GRID_SIZE)
-            for y in range(0, HEIGHT, GRID_SIZE)
-            if (x, y) not in occupied_cells
-        ]
-
-        self.rect = None
         self.remaining_seconds = APPLE_LIFETIME_SECONDS
-        if available_cells:
-            x, y = random.choice(available_cells)
-        position = choose_apple_position(snake)
+        position = choose_apple_position(snake, other_apples)
         if position is not None:
             x, y = position
             self.rect = pygame.Rect(x, y, GRID_SIZE, GRID_SIZE)
+        else:
+            self.rect = None
 
     def update(self, elapsed_seconds=10.0):
         """Count down the apple's remaining lifetime."""
@@ -976,11 +1002,6 @@ def create_apples(snake, count):
     return apples
 
 
-# Start a game.
-# Set up the pause label, create the objects, and wait for the player
-# to start. The main loop below will reuse these objects.
-pause_label = SMALL_FONT.render("Paused", True, SCORE_COLOR, ARENA_COLOR)
-pause_rect = pause_label.get_rect(center=(WIDTH // 2, HEIGHT // 2))
 screenshot_label = SMALL_FONT.render(
     "Screenshot saved", True, SCORE_COLOR, ARENA_COLOR
 )
@@ -989,60 +1010,124 @@ screenshot_notice_until = 0
 
 
 def start_game():
-    global game_on
+    """Create a fresh snake and the configured number of apples."""
+    global game_on, pause_message, roulette_skins, show_grid
 
-    # Necessary for the game restart during a pause
     game_on = True
-    arena.fill(ARENA_COLOR)
-    draw_grid()
-
+    show_grid = True
+    pause_message = ""
+    roulette_skins = []
     snake = Snake()
-    apple = Apple(snake)
-
-    center_prompt(WINDOW_TITLE, "Press to start")
-
-    return snake, apple
-
-snake, apple = start_game()
-previous_frame_time = pygame.time.get_ticks()
-draw_grid()
-sounds = load_sounds()
-snake = Snake()
-
-center_prompt(WINDOW_TITLE, "Press to start | O: options", show_options=True)
-apples = create_apples(snake, apple_count)
-apple = Apple(snake)
-high_score = 0
-coins = 0
-pause_message = ""
-roulette_skins = []
-roulette_step = 0
-roulette_next_ms = 0
-
-load_config()
-title_screen()
+    return snake, create_apples(snake, apple_count)
 
 
-# Main game loop.
-# Each iteration reads input, advances the game (unless paused), draws
-# the screen, and limits the pace. Keeping these steps visible makes it
-# easier to understand how keyboard actions affect what appears on screen.
+def draw_game_over(snake, apples):
+    """Display the final board and wait for restart or return to the menu."""
+    global games_played, high_score, show_grid
 
-while True:
-    # Handle input and window events first, so keys can affect this turn.
-    for event in pygame.event.get():
-        if event.type == pygame.QUIT:
-            quit_game()
+    games_played += 1
+    high_score = max(high_score, len(snake.tail))
+    arena.fill(ARENA_COLOR)
+    if show_grid:
+        draw_grid()
+    if tail_color == "rainbow":
+        for index, square in enumerate(snake.tail):
+            _, color = get_rainbow_colors(index * 8)
+            pygame.draw.rect(arena, color, square)
+    else:
+        for square in snake.tail:
+            pygame.draw.rect(arena, tail_color, square)
+    pygame.draw.rect(arena, DEAD_HEAD_COLOR, snake.head)
+    for apple in apples:
+        apple.draw()
+    draw_games_played(games_played)
+    draw_final_score(len(snake.tail))
+    draw_high_score(high_score)
+    pygame.display.update()
+    play_sound("game_over")
+    key = center_prompt(
+        "Game Over", "Press any key to restart", "Press TAB for menu"
+    )
+    stop_sound("game_over")
+    show_grid = True
+    return key
 
-        if event.type == pygame.KEYDOWN:
+
+def draw_game(snake, apples):
+    """Render the current game state and short-lived notices."""
+    global high_score
+
+    arena.fill(ARENA_COLOR)
+    if show_grid:
+        draw_grid()
+    for apple in apples:
+        apple.draw()
+
+    if tail_color == "rainbow":
+        head, _ = get_rainbow_colors()
+        pygame.draw.rect(arena, head, snake.head)
+        for index, square in enumerate(snake.tail):
+            _, color = get_rainbow_colors(index * 8)
+            pygame.draw.rect(arena, color, square)
+    else:
+        for square in snake.tail:
+            pygame.draw.rect(arena, tail_color, square)
+        pygame.draw.rect(arena, head_color, snake.head)
+
+    draw_score(len(snake.tail))
+    high_score = max(high_score, len(snake.tail))
+    draw_high_score(high_score)
+    draw_coins(coins)
+    draw_direction(snake)
+
+    if not game_on:
+        draw_pause_menu()
+
+    under_screenshot_label = None
+    if pygame.time.get_ticks() < screenshot_notice_until:
+        under_screenshot_label = arena.subsurface(screenshot_rect).copy()
+        arena.blit(screenshot_label, screenshot_rect)
+
+    under_warning = draw_config_warning(
+        screenshot_rect.bottom if under_screenshot_label
+        else screenshot_rect.top
+    )
+    pygame.display.update()
+
+    # Restore the pixels covered by notices so they do not accumulate on the
+    # next frame or appear in screenshots.
+    for rect, covered in under_warning:
+        arena.blit(covered, rect)
+    if under_screenshot_label is not None:
+        arena.blit(under_screenshot_label, screenshot_rect)
+
+
+def main():
+    """Load settings and run the game loop."""
+    global coins, game_on, games_played, high_score, screenshot_notice_until
+    global show_grid, sounds
+
+    sounds = load_sounds()
+    load_config()
+    title_screen()
+    snake, apples = start_game()
+    previous_frame_time = pygame.time.get_ticks()
+
+    while True:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                quit_game()
+            if event.type != pygame.KEYDOWN:
+                continue
+
             if event.key in (pygame.K_q, pygame.K_ESCAPE):
                 quit_game()
-            elif event.key == pygame.K_p:
+            if event.key == pygame.K_p:
                 finish_roulette_if_spinning()
                 game_on = not game_on
             elif event.key == pygame.K_r:
-                snake, apple = start_game()
-                pause_message = ""
+                finish_roulette_if_spinning()
+                snake, apples = start_game()
             elif event.key == pygame.K_SPACE and not game_on:
                 roll_skin()
             elif event.key == pygame.K_F12:
@@ -1053,127 +1138,82 @@ while True:
                 else:
                     screenshot_notice_until = 0
             elif event.key == pygame.K_TAB:
-                # Abandon the current game and go back to the Title
-                # Screen (works while paused too). The difficulty chosen
-                # in Options is applied to the new game.
                 finish_roulette_if_spinning()
-                pause_message = ""
-                game_on = True
-                snake = Snake()
-                apple = Apple(snake)
                 title_screen()
-                # Drop events queued for the old game.
-                break
-            
-            # Ignore movement keys while paused.
+                snake, apples = start_game()
+                previous_frame_time = pygame.time.get_ticks()
+            elif event.key == pygame.K_g and game_on:
+                show_grid = not show_grid
             elif not game_on:
                 continue
             elif event.key == pygame.K_c:
                 snake.cycle_color()
-            elif event.key == pygame.K_DOWN or event.key == pygame.K_s:
-                snake.ymov = 1
-                snake.xmov = 0
+            elif event.key in (pygame.K_DOWN, pygame.K_s, pygame.K_KP2, pygame.K_KP5):
+                snake.ymov, snake.xmov = 1, 0
             elif event.key in (pygame.K_UP, pygame.K_w, pygame.K_KP8):
-                snake.ymov = -1
-                snake.xmov = 0
+                snake.ymov, snake.xmov = -1, 0
             elif event.key in (pygame.K_RIGHT, pygame.K_d, pygame.K_KP6):
-                snake.ymov = 0
-                snake.xmov = 1
+                snake.ymov, snake.xmov = 0, 1
             elif event.key in (pygame.K_LEFT, pygame.K_a, pygame.K_KP4):
                 snake.ymov = 0
                 snake.xmov = -1
 
     # Limit elapsed time to one normal frame so time spent waiting on a
     # start or game-over prompt does not instantly expire a new apple.
-    current_frame_time = pygame.time.get_ticks()
-    elapsed_seconds = min(
-        (current_frame_time - previous_frame_time) / 1000,
-        1 / GAME_SPEED,
-    )
-    previous_frame_time = current_frame_time
+        current_frame_time = pygame.time.get_ticks()
+        elapsed_seconds = min(
+            (current_frame_time - previous_frame_time) / 1000,
+            1 / GAME_SPEED,
+        )
+        previous_frame_time = current_frame_time
 
     # While paused, do not advance the snake, apple timer, or arena.
     # The existing objects are still displayed below.
-    if game_on:
-        snake.update()
-        if apple.update(elapsed_seconds):
-            apple = Apple(snake)
-        arena.fill(ARENA_COLOR)
-        draw_grid()
-        apple.draw()
-
-    arena.fill(ARENA_COLOR)
-    if show_grid:
-        draw_grid()
-        for apple in apples:
-            apple.draw()
-    apple.update()
-
-    # Draw tail segments first and the head last, so the head is visible.
-    head_color, tail_color = SNAKE_PALETTES[snake.palette_index]
-    for square in snake.tail:
-        pygame.draw.rect(arena, tail_color, square)
-
-    pygame.draw.rect(arena, head_color, snake.head)
-
-    # The tail length represents the number of apples collected.
-    draw_score(len(snake.tail))
-
-    # Compare the current score and the session high score and draw it in the lower left corner
-    high_score = max(high_score, len(snake.tail))
-    draw_high_score(high_score)
-    draw_coins(coins)
-    draw_direction(snake)
-
-    # Collecting an apple schedules growth on the next snake update.
-    # A new apple then appears for the player to collect.
-    for apple in tuple(apples):
-        if apple.rect is not None and snake.head.colliderect(apple.rect):
-            snake.got_apple = True
-            apples.remove(apple)
-            if len(apples) < apple_count:
+        if game_on:
+            remaining_apples = []
+            for apple in apples:
+                if not apple.update(elapsed_seconds):
+                    remaining_apples.append(apple)
+            apples = remaining_apples
+            while len(apples) < apple_count:
                 replacement = Apple(snake, apples)
-                if replacement.rect is not None:
-                    apples.append(replacement)
-            break
+                if replacement.rect is None:
+                    break
+                apples.append(replacement)
 
-    # Show this frame and limit how often the loop runs. The selected
-    # game_speed controls both drawing and movement.
-    pygame.display.update()
-    clock.tick(game_speed)
-    # A sound is played as well
-    if apple.rect is not None and snake.head.colliderect(apple.rect):
-        snake.get_apple()
-        coins += 1
-        apple = Apple(snake)
-        if apple.rect is None:
-            save_match_score(len(snake.tail) + 1)
-            center_prompt("You Win!", "Press to restart")
-            show_grid = True
-            snake = Snake()
-            apple = Apple(snake)
+            if not snake.update():
+                key = draw_game_over(snake, apples)
+                if key == pygame.K_TAB:
+                    title_screen()
+                snake, apples = start_game()
+                previous_frame_time = pygame.time.get_ticks()
+                continue
 
-    if not game_on:
-        draw_pause_menu()
+            for apple in tuple(apples):
+                if apple.rect is not None and snake.head.colliderect(apple.rect):
+                    apples.remove(apple)
+                    snake.get_apple()
+                    coins += 1
+                    if len(apples) < apple_count:
+                        replacement = Apple(snake, apples)
+                        if replacement.rect is not None:
+                            apples.append(replacement)
+                    break
 
-    under_screenshot_label = None
-    if pygame.time.get_ticks() < screenshot_notice_until:
-        under_screenshot_label = arena.subsurface(screenshot_rect).copy()
-        arena.blit(screenshot_label, screenshot_rect)
+            if not apples and choose_apple_position(snake) is None:
+                games_played += 1
+                high_score = max(high_score, len(snake.tail))
+                center_prompt("You Win!", "Press any key to start again")
+                snake, apples = start_game()
+                previous_frame_time = pygame.time.get_ticks()
+                continue
 
-    # Stay below the screenshot notice if both are visible.
-    under_warning = draw_config_warning(
-        screenshot_rect.bottom if under_screenshot_label
-        else screenshot_rect.top
-    )
+        draw_game(snake, apples)
+        clock.tick(boosted_speed() if game_on else 60)
 
-    pygame.display.update()
-    for rect, covered in under_warning:
-        arena.blit(covered, rect)
-    if under_screenshot_label is not None:
-        # Keep the notice out of subsequent screenshots and prompt screens.
-        arena.blit(under_screenshot_label, screenshot_rect)
 
-    # The selected difficulty controls both drawing and movement during play,
-    # while the pause menu runs at 60 FPS for smooth roulette animation.
-    clock.tick(DIFFICULTIES[difficulty_index][1] if game_on else 60)
+if __name__ == "__main__":
+    try:
+        main()
+    finally:
+        pygame.quit()
