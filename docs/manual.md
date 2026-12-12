@@ -57,15 +57,18 @@ The snake's current movement direction (`UP`, `DOWN`, `LEFT`, or `RIGHT`) is
 also displayed in the lower right corner and updates as you steer.
 
 But beware! The arena borders are electrified, and the snake is poisonous to
-itself. Hitting a wall or biting its own tail ends the game.
+itself. Hitting a wall or biting its own tail ends the game. Edge wrapping can
+be enabled in the options panel to make the snake reappear on the opposite
+side instead.
 
 The goal is simple: eat as many apples as you can. When the game ends, the
 Game Over screen shows your final score.
 
 Before a game starts, press **O** on the start screen to open the options
 panel. Use **Up/Down** to select an option and **Left/Right** to change its
-value. The panel lets you adjust the snake's speed and the number of apples
-present at once. The defaults are a speed of 7 and one apple. Press **Enter**
+value. The panel lets you adjust the snake's speed, the number of apples
+present at once, and whether the snake wraps around the arena edges. The
+defaults are a speed of 7, one apple, and edge wrapping off. Press **Enter**
 to start the game.
 
 Controls

@@ -109,6 +109,7 @@ game_on = True
 game_speed = GAME_SPEED
 apple_count = 1
 show_grid = True
+wrap_enabled = False  # Wrap around the arena edges instead of dying.
 games_played = 0
 difficulty_index = DEFAULT_DIFFICULTY
 config_warning = ()
@@ -323,6 +324,7 @@ def save_config():
         "difficulty": difficulty_index,
         "game_speed": game_speed,
         "apple_count": apple_count,
+        "wrap": wrap_enabled,
     }
     # The temporary file must be in the same directory as the target,
     # so that os.replace() can swap them atomically.
@@ -343,11 +345,12 @@ def save_config():
 
 def load_config():
     """Load the stored options, creating the file on a fresh launch."""
-    global apple_count, difficulty_index, game_speed
+    global apple_count, difficulty_index, game_speed, wrap_enabled
 
     difficulty_index = DEFAULT_DIFFICULTY
     game_speed = DIFFICULTIES[DEFAULT_DIFFICULTY][1]
     apple_count = 1
+    wrap_enabled = False
     fallback = f"Using {DIFFICULTIES[DEFAULT_DIFFICULTY][0]} difficulty"
 
     try:
@@ -395,6 +398,12 @@ def load_config():
     elif "apple_count" in data:
         show_config_warning("Invalid apple count in config.json", fallback)
 
+    saved_wrap = data.get("wrap")
+    if type(saved_wrap) is bool:
+        wrap_enabled = saved_wrap
+    elif "wrap" in data:
+        show_config_warning("Invalid wrap option in config.json", "Edge wrap disabled")
+
 
 def draw_final_score(final_score):
     """Draw the final score above the Game Over title."""
@@ -429,7 +438,7 @@ def boosted_speed():
 
 def configuration_panel():
     """Let the player configure the game before starting a new game."""
-    global apple_count, game_speed
+    global apple_count, game_speed, wrap_enabled
 
     selected_option = 0
     while True:
@@ -442,6 +451,7 @@ def configuration_panel():
         options = (
             f"Snake speed: {game_speed}",
             f"Apples at once: {apple_count}",
+            f"Wrap at edges: {'On' if wrap_enabled else 'Off'}",
         )
         for index, option in enumerate(options):
             prefix = "> " if index == selected_option else "  "
@@ -483,9 +493,9 @@ def configuration_panel():
                     show_config_warning("Could not update config.json", str(error))
                 return
             if event.key == pygame.K_UP:
-                selected_option = (selected_option - 1) % 2
+                selected_option = (selected_option - 1) % len(options)
             elif event.key == pygame.K_DOWN:
-                selected_option = (selected_option + 1) % 2
+                selected_option = (selected_option + 1) % len(options)
             elif event.key in (pygame.K_LEFT, pygame.K_RIGHT):
                 change = -1 if event.key == pygame.K_LEFT else 1
                 if selected_option == 0:
@@ -493,11 +503,13 @@ def configuration_panel():
                         MAX_GAME_SPEED,
                         max(MIN_GAME_SPEED, game_speed + change),
                     )
-                else:
+                elif selected_option == 1:
                     apple_count = min(
                         MAX_APPLE_COUNT,
                         max(1, apple_count + change),
                     )
+                else:
+                    wrap_enabled = not wrap_enabled
 
         clock.tick(30)
 
@@ -798,8 +810,12 @@ class Snake:
             self.xmov * GRID_SIZE, self.ymov * GRID_SIZE
         )
         if not (0 <= next_head.x < WIDTH and 0 <= next_head.y < HEIGHT):
-            self.alive = False
-            return False
+            if not wrap_enabled:
+                self.alive = False
+                return False
+            # Wrap around: leave one edge and reappear at the opposite one.
+            next_head.x %= WIDTH
+            next_head.y %= HEIGHT
 
         # A direct reversal into the segment immediately behind the head is
         # treated as a collision, including when the snake has length one.
