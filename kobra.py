@@ -237,9 +237,7 @@ class Apple:
 # Start a game.
 # Set up the score's screen position, create the objects, and wait for
 # the player to start. The main loop below will reuse these objects.
-score_rect = BIG_FONT.render("1", True, MESSAGE_COLOR).get_rect(
-    center=(WIDTH / 2, HEIGHT / 20 + HEIGHT / 30)
-)
+SCORE_CENTER = (WIDTH / 2, HEIGHT / 20 + HEIGHT / 30)
 
 
 def start_game():
@@ -312,7 +310,7 @@ while True:
 
     # The tail length represents the number of apples collected.
     score = BIG_FONT.render(f"{len(snake.tail)}", True, SCORE_COLOR)
-    arena.blit(score, score_rect)
+    arena.blit(score, score.get_rect(center=SCORE_CENTER))
 
     # Collecting an apple schedules growth on the next snake update.
     # A new apple then appears for the player to collect.
