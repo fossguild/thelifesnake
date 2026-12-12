@@ -1,3 +1,4 @@
+
 #!/usr/bin/env python3
 #
 #   Copyright (c) 2023, Monaco F. J. <monaco@usp.br>
@@ -17,12 +18,12 @@
 #   You should have received a copy of the GNU General Public License
 #   along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+import argparse
 import random
 import sys
 from pathlib import Path
 
 import pygame
-
 
 # Game settings.
 # Change these values to customize the game without changing its rules.
@@ -41,10 +42,33 @@ SCORE_COLOR = "#ffffff"
 MESSAGE_COLOR = "#808080"
 
 WINDOW_TITLE = "KobraPy"
-GAME_SPEED = 7  # Game-loop iterations per second.
 
+# Game speed settings.
+MINIMAL_GAME_SPEED = 6
+STEP_GAME_SPEED = 0.1
+MAXIMAL_GAME_SPEED = 15
 
 # Set up Pygame.
+
+# Command-line arguments.
+parser = argparse.ArgumentParser()
+
+# Set the initial speed of the snake.
+parser.add_argument(
+    "--speed",
+    type=float,
+    default=MINIMAL_GAME_SPEED,
+)
+
+args = parser.parse_args()
+
+initial_game_speed = min(
+    max(args.speed, MINIMAL_GAME_SPEED),
+    MAXIMAL_GAME_SPEED
+)
+
+current_game_speed = initial_game_speed
+
 # The window and fonts are used later to draw the game and its messages.
 
 pygame.init()
@@ -122,8 +146,12 @@ class Snake:
     """Track the snake's segments, movement, and collisions."""
 
     def __init__(self):
-        self.x = random.randrange(2 * GRID_SIZE, WIDTH - 2 * GRID_SIZE, GRID_SIZE)
-        self.y = random.randrange(2 * GRID_SIZE, HEIGHT - 2 * GRID_SIZE, GRID_SIZE)
+        self.x = random.randrange(
+            2 * GRID_SIZE, WIDTH - 2 * GRID_SIZE, GRID_SIZE
+        )
+        self.y = random.randrange(
+            2 * GRID_SIZE, HEIGHT - 2 * GRID_SIZE, GRID_SIZE
+        )
 
         self._set_random_direction()
 
@@ -148,7 +176,7 @@ class Snake:
 
     def update(self):
         """Check collisions, restart if needed, and move the snake."""
-        global apple
+        global apple, current_game_speed
 
         # The head must not leave the arena. Check where the next move
         # would take it, so the snake dies at the wall, still visible.
@@ -175,11 +203,16 @@ class Snake:
         # apple is also created so that a restarted game has fresh food.
         if not self.alive:
             pygame.draw.rect(arena, DEAD_HEAD_COLOR, snake.head)
+            current_game_speed = initial_game_speed
             center_prompt("Game Over", "Press to restart")
 
             # Choose a new random position and direction.
-            self.x = random.randrange(2 * GRID_SIZE, WIDTH - 2 * GRID_SIZE, GRID_SIZE)
-            self.y = random.randrange(2 * GRID_SIZE, HEIGHT - 2 * GRID_SIZE, GRID_SIZE)
+            self.x = random.randrange(
+                2 * GRID_SIZE, WIDTH - 2 * GRID_SIZE, GRID_SIZE
+            )
+            self.y = random.randrange(
+                2 * GRID_SIZE, HEIGHT - 2 * GRID_SIZE, GRID_SIZE
+            )
             self.head = pygame.Rect(self.x, self.y, GRID_SIZE, GRID_SIZE)
             self.tail = []
             self._set_random_direction()
@@ -198,6 +231,10 @@ class Snake:
             )
 
             if self.got_apple:
+                current_game_speed = min(
+                    current_game_speed + STEP_GAME_SPEED,
+                    MAXIMAL_GAME_SPEED
+                )
                 self.got_apple = False
             else:
                 self.tail.pop()
@@ -243,10 +280,11 @@ score_rect = BIG_FONT.render("1", True, MESSAGE_COLOR).get_rect(
 
 
 def start_game():
-    global game_on
+    global game_on, current_game_speed
 
-    # Necessary for the game restart during a pause
+    # Necessary for the game restart during a pause.
     game_on = True
+    current_game_speed = initial_game_speed
     arena.fill(ARENA_COLOR)
     draw_grid()
 
@@ -256,6 +294,7 @@ def start_game():
     center_prompt(WINDOW_TITLE, "Press to start")
 
     return snake, apple
+
 
 snake, apple = start_game()
 
@@ -320,7 +359,7 @@ while True:
         snake.got_apple = True
         apple = Apple(snake)
 
-    # Show this frame and limit how often the loop runs. GAME_SPEED
-    # currently controls both drawing and movement.
+    # Show this frame and limit how often the game loop runs.
+    # The current game speed controls the update frequency.
     pygame.display.update()
-    clock.tick(GAME_SPEED)
+    clock.tick(current_game_speed)
