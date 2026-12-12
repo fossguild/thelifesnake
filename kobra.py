@@ -128,6 +128,7 @@ show_grid = True
 wrap_enabled = False  # Wrap around the arena edges instead of dying.
 games_played = 0
 difficulty_index = DEFAULT_DIFFICULTY
+prevent_immediate_reversals = False
 config_warning = ()
 config_warning_until = 0
 high_score = 0
@@ -262,20 +263,34 @@ def run_menu(title, options, cursor=0, chosen=None):
 
 
 def options_screen():
-    """Let the player choose the difficulty, or go back."""
-    global difficulty_index, game_speed
+    """Let the player choose the difficulty and reversal protection."""
+    global difficulty_index, game_speed, prevent_immediate_reversals
 
-    labels = [label for label, _ in DIFFICULTIES] + ["Back"]
-    back_index = len(DIFFICULTIES)
     cursor = difficulty_index
+    reversal_index = len(DIFFICULTIES)
+    back_index = reversal_index + 1
 
     while True:
+        labels = [label for label, _ in DIFFICULTIES]
+        labels.append(
+            f"Prevent immediate reversals: "
+            f"{'On' if prevent_immediate_reversals else 'Off'}"
+        )
+        labels.append("Back")
+
         choice = run_menu("Options", labels, cursor, difficulty_index)
+
         if choice == back_index:
             return
-        difficulty_index = choice
-        game_speed = DIFFICULTIES[difficulty_index][1]
+
+        if choice == reversal_index:
+            prevent_immediate_reversals = not prevent_immediate_reversals
+        else:
+            difficulty_index = choice
+            game_speed = DIFFICULTIES[difficulty_index][1]
+
         cursor = choice
+
         try:
             save_config()
         except OSError as error:
@@ -383,6 +398,7 @@ def save_config():
         "game_speed": game_speed,
         "apple_count": apple_count,
         "wrap": wrap_enabled,
+        "prevent_immediate_reversals": prevent_immediate_reversals,
     }
     # The temporary file must be in the same directory as the target,
     # so that os.replace() can swap them atomically.
@@ -404,11 +420,13 @@ def save_config():
 def load_config():
     """Load the stored options, creating the file on a fresh launch."""
     global apple_count, difficulty_index, game_speed, wrap_enabled
+    global prevent_immediate_reversals
 
     difficulty_index = DEFAULT_DIFFICULTY
     game_speed = DIFFICULTIES[DEFAULT_DIFFICULTY][1]
     apple_count = 1
     wrap_enabled = False
+    prevent_immediate_reversals = False
     fallback = f"Using {DIFFICULTIES[DEFAULT_DIFFICULTY][0]} difficulty"
 
     try:
@@ -461,6 +479,14 @@ def load_config():
         wrap_enabled = saved_wrap
     elif "wrap" in data:
         show_config_warning("Invalid wrap option in config.json", "Edge wrap disabled")
+    saved_reversals = data.get("prevent_immediate_reversals")
+    if type(saved_reversals) is bool:
+        prevent_immediate_reversals = saved_reversals
+    elif "prevent_immediate_reversals" in data:
+        show_config_warning(
+            "Invalid reversal protection in config.json",
+            "Reversal protection disabled",
+        )
 
 
 def load_scores():
@@ -558,6 +584,7 @@ def configuration_panel():
             f"Apples at once: {apple_count}",
             f"Wrap at edges: {'On' if wrap_enabled else 'Off'}",
         )
+
         for index, option in enumerate(options):
             prefix = "> " if index == selected_option else "  "
             color = SCORE_COLOR if index == selected_option else MESSAGE_COLOR
@@ -613,7 +640,7 @@ def configuration_panel():
                         MAX_APPLE_COUNT,
                         max(1, apple_count + change),
                     )
-                else:
+                elif selected_option == 2:
                     wrap_enabled = not wrap_enabled
 
         clock.tick(30)
@@ -872,6 +899,7 @@ class Snake:
         self.y = random.randrange(2 * GRID_SIZE, HEIGHT - 2 * GRID_SIZE, GRID_SIZE)
 
         self._set_random_direction()
+        self.last_direction = (self.xmov, self.ymov)
 
         # Rect stores a segment's position and size. The tail is a list
         # of earlier head positions, with the newest segment first.
@@ -910,6 +938,20 @@ class Snake:
             and 0 <= self.y + ymov * clearance < HEIGHT
         ]
         self.xmov, self.ymov = random.choice(safe_directions)
+
+    def change_direction(self, xmov, ymov):
+        """Ignore an immediate reversal when protection is enabled."""
+        last_x, last_y = self.last_direction
+
+        if (
+            prevent_immediate_reversals
+            and self.tail
+            and xmov == -last_x
+            and ymov == -last_y
+        ):
+            return
+
+        self.xmov, self.ymov = xmov, ymov
 
     def get_apple(self):
         """Grow on the next move and play the next available apple sound."""
@@ -955,6 +997,7 @@ class Snake:
 
         self.head = next_head
         self.x, self.y = self.head.topleft
+        self.last_direction = (self.xmov, self.ymov)
         return True
 
 
@@ -1183,15 +1226,16 @@ def main():
                 continue
             elif event.key == pygame.K_c:
                 snake.cycle_color()
-            elif event.key in (pygame.K_DOWN, pygame.K_s, pygame.K_KP2, pygame.K_KP5):
-                snake.ymov, snake.xmov = 1, 0
+            elif event.key in (
+                pygame.K_DOWN, pygame.K_s, pygame.K_KP2, pygame.K_KP5
+            ):
+                snake.change_direction(0, 1)
             elif event.key in (pygame.K_UP, pygame.K_w, pygame.K_KP8):
-                snake.ymov, snake.xmov = -1, 0
+                snake.change_direction(0, -1)
             elif event.key in (pygame.K_RIGHT, pygame.K_d, pygame.K_KP6):
-                snake.ymov, snake.xmov = 0, 1
+                snake.change_direction(1, 0)
             elif event.key in (pygame.K_LEFT, pygame.K_a, pygame.K_KP4):
-                snake.ymov = 0
-                snake.xmov = -1
+                snake.change_direction(-1, 0)
 
     # Limit elapsed time to one normal frame so time spent waiting on a
     # start or game-over prompt does not instantly expire a new apple.

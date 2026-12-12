@@ -61,6 +61,8 @@ itself. Hitting a wall or biting its own tail ends the game. Edge wrapping can
 be enabled in the options panel to make the snake reappear on the opposite
 side instead.
 
+The Options panel also lets you toggle **Prevent immediate reversals**. It is off by default. When enabled, opposite-direction input is ignored while the snake has at least one tail segment. A snake with only its head can still reverse direction.
+
 The goal is simple: eat as many apples as you can. When the game ends, the
 Game Over screen shows your final score.
 
