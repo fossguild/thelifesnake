@@ -52,6 +52,10 @@ Guide a snake through a rectangular arena, collecting apples that appear at
 random unoccupied grid positions within the arena. Each apple increases your
 score and makes the snake grow longer.
 
+Each apple flashes during its last three seconds before it disappears.
+The countdown stays visible, and pausing freezes both the timer and the
+flashing.
+
 A high score shows up in each session, so you can always try to improve at each play!
 The snake's current movement direction (`UP`, `DOWN`, `LEFT`, or `RIGHT`) is
 also displayed in the lower right corner and updates as you steer.

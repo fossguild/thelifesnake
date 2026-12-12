@@ -43,7 +43,9 @@ SNAKE_PALETTES = (
 )
 DEAD_HEAD_COLOR = "#4b0082"
 POISON_COLOR = "#800080"
+POISON_BLINK_COLOR = "#c050c0"
 APPLE_COLOR = "#aa0000"
+APPLE_BLINK_COLOR = "#ff6040"
 ARENA_COLOR = "#202020"
 GRID_COLOR = "#3c3c3b"
 SCORE_COLOR = "#ffffff"
@@ -57,6 +59,8 @@ WINDOW_TITLE = "KobraPy"
 GAME_SPEED = 7  # Game-loop iterations per second.
 POISON_CLEARANCE = 3  # Grid steps from the head when spawning.
 APPLE_LIFETIME_SECONDS = 10  # Time before an uneaten apple is replaced.
+APPLE_WARNING_SECONDS = 3
+APPLE_BLINK_INTERVAL = 0.4  # Seconds between color changes.
 SPEED_INCREMENT_PER_APPLE = 0.05
 MIN_GAME_SPEED = 1
 MAX_GAME_SPEED = 30
@@ -1237,23 +1241,27 @@ class Apple:
 
     def draw(self):
         """Draw the apple and its remaining lifetime."""
-        if self.poisoned and self.rect is not None:
-            pygame.draw.rect(arena, POISON_COLOR, self.rect)
-            mark = APPLE_TIMER_FONT.render("X", True, SCORE_COLOR)
-            timer = APPLE_TIMER_FONT.render(
-                f"{math.ceil(self.remaining_seconds)}s", True, SCORE_COLOR
-            )
-            arena.blit(mark, mark.get_rect(midbottom=self.rect.center))
-            arena.blit(timer, timer.get_rect(midtop=self.rect.center))
+        if self.rect is None:
             return
 
-        if self.rect is not None:
-            pygame.draw.rect(arena, APPLE_COLOR, self.rect)
-            timer = APPLE_TIMER_FONT.render(
-                f"{math.ceil(self.remaining_seconds)}s", True, SCORE_COLOR
-            )
+        color = POISON_COLOR if self.poisoned else APPLE_COLOR
+        # Use each apple's countdown so blinking freezes when paused.
+        warning_elapsed = APPLE_WARNING_SECONDS - self.remaining_seconds
+        if warning_elapsed >= 0:
+            phase = int(warning_elapsed / APPLE_BLINK_INTERVAL)
+            if phase % 2 == 0:
+                color = POISON_BLINK_COLOR if self.poisoned else APPLE_BLINK_COLOR
+        pygame.draw.rect(arena, color, self.rect)
+        timer = APPLE_TIMER_FONT.render(
+            f"{math.ceil(self.remaining_seconds)}s", True, SCORE_COLOR
+        )
+        if self.poisoned:
+            mark = APPLE_TIMER_FONT.render("X", True, SCORE_COLOR)
+            arena.blit(mark, mark.get_rect(midbottom=self.rect.center))
+            timer_rect = timer.get_rect(midtop=self.rect.center)
+        else:
             timer_rect = timer.get_rect(center=self.rect.center)
-            arena.blit(timer, timer_rect)
+        arena.blit(timer, timer_rect)
 
 
 def refill_apples(snake, apples, *, spawn_poison=True):
