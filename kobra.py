@@ -57,7 +57,7 @@ APPLE_LIFETIME_SECONDS = 10  # Time before an uneaten apple is replaced.
 MIN_GAME_SPEED = 1
 MAX_GAME_SPEED = 30
 SPEED_BOOST_FACTOR = 2.0
-BOOST_MAX_SPEED = 20
+BOOST_MAX_SPEED = MAX_GAME_SPEED
 MAX_APPLE_COUNT = WIDTH // GRID_SIZE * (HEIGHT // GRID_SIZE)
 SKIN_ROLL_COST = 5
 ROULETTE_STEPS = 14
@@ -419,9 +419,10 @@ def boosted_speed():
     """Return the game speed, raised while Shift is held."""
     speed = game_speed
     shift_held = pygame.key.get_mods() & pygame.KMOD_SHIFT
-    
+
     if shift_held and pygame.key.get_focused():
-        speed = max(speed, min(speed * SPEED_BOOST_FACTOR, BOOST_MAX_SPEED))
+        boosted = int(speed * SPEED_BOOST_FACTOR)
+        speed = max(speed, min(boosted, BOOST_MAX_SPEED))
         
     return speed
 
