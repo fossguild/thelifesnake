@@ -320,6 +320,12 @@ while True:
         snake.got_apple = True
         apple = Apple(snake)
 
+    # The arena is not redrawn while paused, so this message stays on screen
+    # until the game resumes and the next frame paints over it.
+    if not game_on:
+        paused = BIG_FONT.render("Paused", True, MESSAGE_COLOR)
+        arena.blit(paused, paused.get_rect(center=(WIDTH / 2, HEIGHT / 2)))
+
     # Show this frame and limit how often the loop runs. GAME_SPEED
     # currently controls both drawing and movement.
     pygame.display.update()
