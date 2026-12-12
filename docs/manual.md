@@ -87,6 +87,11 @@ Controls
   disappears even while paused and is not included in screenshots.
 - **C:** Cycle the snake's color during play: green, yellow, blue, purple, then
   back to green. The selected color is kept when you restart a game.
+- **Shift (hold):** Make the snake move faster while the key is held. The speed
+  is multiplied by 2 (`SPEED_BOOST_FACTOR`), up to the maximum game speed of 30
+  (`BOOST_MAX_SPEED`), and it never drops below the normal speed. At the
+  maximum speed, Shift has no further effect. It has no effect while the game
+  is paused or when the window is not focused.
 - **P:** Pause or resume the game.
 - **Q or Escape:** Quit the game.
 

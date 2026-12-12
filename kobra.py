@@ -56,6 +56,8 @@ GAME_SPEED = 7  # Game-loop iterations per second.
 APPLE_LIFETIME_SECONDS = 10  # Time before an uneaten apple is replaced.
 MIN_GAME_SPEED = 1
 MAX_GAME_SPEED = 30
+SPEED_BOOST_FACTOR = 2.0
+BOOST_MAX_SPEED = MAX_GAME_SPEED
 MAX_APPLE_COUNT = WIDTH // GRID_SIZE * (HEIGHT // GRID_SIZE)
 SKIN_ROLL_COST = 5
 ROULETTE_STEPS = 14
@@ -411,6 +413,18 @@ def draw_grid():
         for y in range(0, HEIGHT, GRID_SIZE):
             rect = pygame.Rect(x, y, GRID_SIZE, GRID_SIZE)
             pygame.draw.rect(arena, GRID_COLOR, rect, 1)
+
+
+def boosted_speed():
+    """Return the game speed, raised while Shift is held."""
+    speed = game_speed
+    shift_held = pygame.key.get_mods() & pygame.KMOD_SHIFT
+
+    if shift_held and pygame.key.get_focused():
+        boosted = int(speed * SPEED_BOOST_FACTOR)
+        speed = max(speed, min(boosted, BOOST_MAX_SPEED))
+        
+    return speed
 
 
 def configuration_panel():
@@ -1090,7 +1104,7 @@ def main():
                 continue
 
         draw_game(snake, apples)
-        clock.tick(game_speed if game_on else 60)
+        clock.tick(boosted_speed() if game_on else 60)
 
 
 if __name__ == "__main__":
