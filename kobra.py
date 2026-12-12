@@ -200,7 +200,7 @@ def center_prompt(title, subtitle, hint=None, show_options=True):
 
 
 def draw_menu(title, options, cursor, chosen=None):
-    """Draw a menu screen.
+    """Draw a menu screen and return option bounding rectangles.
 
     The option under the cursor is shown between "> <" markers. The
     option whose index is `chosen` is shown in SELECTED_COLOR.
@@ -210,6 +210,7 @@ def draw_menu(title, options, cursor, chosen=None):
     title_surface = BIG_FONT.render(title, True, MESSAGE_COLOR)
     arena.blit(title_surface, title_surface.get_rect(center=(WIDTH / 2, HEIGHT / 4)))
 
+    rects = []
     spacing = min(HEIGHT // 10, (HEIGHT // 2) // len(options))
     for index, label in enumerate(options):
         if index == chosen:
@@ -227,19 +228,21 @@ def draw_menu(title, options, cursor, chosen=None):
             )
         rect = surface.get_rect(center=(WIDTH // 2, HEIGHT // 2 + index * spacing))
         arena.blit(surface, rect)
+        rects.append(rect)
 
     # The whole menu is redrawn each time, so nothing needs restoring.
     # Menus use a higher position, so the warning does not hide the title.
     draw_config_warning(HEIGHT // 20)
     pygame.display.update()
+    return rects
 
 
 def run_menu(title, options, cursor=0, chosen=None):
-    """Show a menu and return the index of the option confirmed with Enter.
+    """Show a menu and return the index of the chosen option.
 
-    Navigate with W/S or the Up/Down arrows. Q (or Esc) quits the game.
+    Navigate with W/S, Up/Down arrows, or the mouse. Q (or Esc) quits.
     """
-    draw_menu(title, options, cursor, chosen)
+    rects = draw_menu(title, options, cursor, chosen)
 
     while True:
         # Wake up regularly, even without input, so warnings can expire.
@@ -259,10 +262,19 @@ def run_menu(title, options, cursor=0, chosen=None):
                 cursor = (cursor + 1) % len(options)
             elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
                 return cursor
+        elif event.type == pygame.MOUSEMOTION:
+            for index, rect in enumerate(rects):
+                if rect.collidepoint(event.pos):
+                    cursor = index
+                    break
+        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            for index, rect in enumerate(rects):
+                if rect.collidepoint(event.pos):
+                    return index
 
         # Redraw after any event, so the screen also recovers from
         # being covered by another window.
-        draw_menu(title, options, cursor, chosen)
+        rects = draw_menu(title, options, cursor, chosen)
 
 
 def options_screen():
@@ -319,7 +331,8 @@ def list_screen(heading, rows):
             arena.blit(line, line.get_rect(center=(WIDTH // 2, y)))
 
         back = SMALL_FONT.render("> Back <", True, SCORE_COLOR)
-        arena.blit(back, back.get_rect(center=(WIDTH // 2, 9 * HEIGHT // 10)))
+        back_rect = back.get_rect(center=(WIDTH // 2, 9 * HEIGHT // 10))
+        arena.blit(back, back_rect)
         pygame.display.update()
 
         event = pygame.event.wait()
@@ -329,6 +342,9 @@ def list_screen(heading, rows):
             if event.key in (pygame.K_q, pygame.K_ESCAPE):
                 quit_game()
             elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                return
+        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            if back_rect.collidepoint(event.pos):
                 return
 
 
@@ -587,6 +603,22 @@ def configuration_panel():
     """Let the player configure the game before starting a new game."""
     global apple_count, game_speed, wrap_enabled, poison_enabled
 
+    def apply_option_change(option_index, change):
+        global apple_count, game_speed, wrap_enabled
+
+        if option_index == 0:
+            game_speed = min(
+                MAX_GAME_SPEED,
+                max(MIN_GAME_SPEED, game_speed + change),
+            )
+        elif option_index == 1:
+            apple_count = min(
+                MAX_APPLE_COUNT,
+                max(1, apple_count + change),
+            )
+        elif option_index == 2:
+            wrap_enabled = not wrap_enabled
+
     selected_option = 0
     while True:
         arena.fill(ARENA_COLOR)
@@ -602,27 +634,28 @@ def configuration_panel():
             f"Poisoned apples: {'On' if poison_enabled else 'Off'}",
         )
 
+        option_rects = []
         for index, option in enumerate(options):
             prefix = "> " if index == selected_option else "  "
             color = SCORE_COLOR if index == selected_option else MESSAGE_COLOR
             text = SMALL_FONT.render(prefix + option, True, color)
-            arena.blit(
-                text,
-                text.get_rect(center=(WIDTH / 2, HEIGHT * 0.4 + index * 65)),
-            )
+            rect = text.get_rect(center=(WIDTH / 2, HEIGHT * 0.4 + index * 65))
+            arena.blit(text, rect)
+            option_rects.append(rect)
 
         instructions = (
             "Up/Down: select option",
-            "Left/Right: change value",
-            "Enter: save options",
+            "Left/Right or Click: change value",
+            "Enter or Click here: save options",
             "Q or Escape: quit",
         )
+        start_rect = None
         for index, instruction in enumerate(instructions):
             text = SMALL_FONT.render(instruction, True, MESSAGE_COLOR)
-            arena.blit(
-                text,
-                text.get_rect(center=(WIDTH / 2, HEIGHT * 3 / 4 + index * 45)),
-            )
+            rect = text.get_rect(center=(WIDTH / 2, HEIGHT * 3 / 4 + index * 45))
+            arena.blit(text, rect)
+            if index == 2:
+                start_rect = rect
 
         pygame.display.update()
 
@@ -630,37 +663,43 @@ def configuration_panel():
             if event.type == pygame.QUIT:
                 quit_game()
 
-            if event.type != pygame.KEYDOWN:
-                continue
+if event.type == pygame.MOUSEMOTION:
+                for index, rect in enumerate(option_rects):
+                    if rect.collidepoint(event.pos):
+                        selected_option = index
+                        break
 
-            if event.key in (pygame.K_q, pygame.K_ESCAPE):
-                quit_game()
-            if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
-                try:
-                    save_config()
-                except OSError as error:
-                    show_config_warning("Could not update config.json", str(error))
-                return
-            if event.key == pygame.K_UP:
-                selected_option = (selected_option - 1) % len(options)
-            elif event.key == pygame.K_DOWN:
-                selected_option = (selected_option + 1) % len(options)
-            elif event.key in (pygame.K_LEFT, pygame.K_RIGHT):
-                change = -1 if event.key == pygame.K_LEFT else 1
-                if selected_option == 0:
-                    game_speed = min(
-                        MAX_GAME_SPEED,
-                        max(MIN_GAME_SPEED, game_speed + change),
-                    )
-                elif selected_option == 1:
-                    apple_count = min(
-                        MAX_APPLE_COUNT,
-                        max(1, apple_count + change),
-                    )
-                elif selected_option == 2:
-                    wrap_enabled = not wrap_enabled
-                else:
-                    poison_enabled = not poison_enabled
+            elif event.type == pygame.MOUSEBUTTONDOWN and event.button in (1, 3):
+                if event.button == 1 and start_rect and start_rect.collidepoint(event.pos):
+                    try:
+                        save_config()
+                    except OSError as error:
+                        show_config_warning("Could not update config.json", str(error))
+                    return
+
+                for index, rect in enumerate(option_rects):
+                    if rect.collidepoint(event.pos):
+                        selected_option = index
+                        change = 1 if event.button == 1 else -1
+                        apply_option_change(index, change)
+                        break
+
+            elif event.type == pygame.KEYDOWN:
+                if event.key in (pygame.K_q, pygame.K_ESCAPE):
+                    quit_game()
+                if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                    try:
+                        save_config()
+                    except OSError as error:
+                        show_config_warning("Could not update config.json", str(error))
+                    return
+                if event.key == pygame.K_UP:
+                    selected_option = (selected_option - 1) % len(options)
+                elif event.key == pygame.K_DOWN:
+                    selected_option = (selected_option + 1) % len(options)
+                elif event.key in (pygame.K_LEFT, pygame.K_RIGHT):
+                    change = -1 if event.key == pygame.K_LEFT else 1
+                    apply_option_change(selected_option, change)
 
         clock.tick(30)
 
