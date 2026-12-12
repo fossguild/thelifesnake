@@ -400,7 +400,7 @@ def load_config():
     if type(saved_wrap) is bool:
         wrap_enabled = saved_wrap
     elif "wrap" in data:
-        show_config_warning("Invalid wrap option in config.json", fallback)
+        show_config_warning("Invalid wrap option in config.json", "Edge wrap disabled")
 
 
 def draw_final_score(final_score):
