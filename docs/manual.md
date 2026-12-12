@@ -68,10 +68,23 @@ Game Over screen shows your final score.
 
 Before a game starts, press **O** on the start screen to open the options
 panel. Use **Up/Down** to select an option and **Left/Right** to change its
-value. The panel lets you adjust the snake's speed, the number of apples
-present at once, and whether the snake wraps around the arena edges. The
-defaults are a speed of 7, one apple, and edge wrapping off. Press **Enter**
-to start the game.
+value. The defaults are a speed of 7, one regular apple, edge wrapping off,
+and poisoned apples off. Press **Enter** to save your choices, then select
+**Start** on the title screen.
+
+You can also select **Options** on the title screen, highlight **Poisoned
+apples**, and press **Enter** to toggle it. Both menus save the same setting.
+Select **Back** to return to the title screen.
+
+When enabled, one extra purple apple displays a white **X** above its
+countdown. Eating it ends the game immediately without awarding a point
+or a coin. It expires after ten seconds of play, just like a regular apple.
+Regular apples take priority when space runs out.
+
+A poisoned apple spawns at least three moves from the head and never
+in the next three cells straight ahead. This includes paths across
+wrapping edges. If no safe cell is free, the game waits for one.
+
 Leaderboard
 -----------
 

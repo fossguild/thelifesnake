@@ -42,6 +42,7 @@ SNAKE_PALETTES = (
     ("#a75acf", "#e2a2ff"),  # Purple.
 )
 DEAD_HEAD_COLOR = "#4b0082"
+POISON_COLOR = "#800080"
 APPLE_COLOR = "#aa0000"
 ARENA_COLOR = "#202020"
 GRID_COLOR = "#3c3c3b"
@@ -53,6 +54,7 @@ SELECTED_COLOR = "#00ff00"  # Marks the chosen difficulty in the menus.
 
 WINDOW_TITLE = "KobraPy"
 GAME_SPEED = 7  # Game-loop iterations per second.
+POISON_CLEARANCE = 3  # Grid steps from the head when spawning.
 APPLE_LIFETIME_SECONDS = 10  # Time before an uneaten apple is replaced.
 MIN_GAME_SPEED = 1
 MAX_GAME_SPEED = 30
@@ -126,6 +128,7 @@ game_speed = GAME_SPEED
 apple_count = 1
 show_grid = True
 wrap_enabled = False  # Wrap around the arena edges instead of dying.
+poison_enabled = False
 games_played = 0
 difficulty_index = DEFAULT_DIFFICULTY
 prevent_immediate_reversals = False
@@ -207,6 +210,7 @@ def draw_menu(title, options, cursor, chosen=None):
     title_surface = BIG_FONT.render(title, True, MESSAGE_COLOR)
     arena.blit(title_surface, title_surface.get_rect(center=(WIDTH / 2, HEIGHT / 4)))
 
+    spacing = min(HEIGHT // 10, (HEIGHT // 2) // len(options))
     for index, label in enumerate(options):
         if index == chosen:
             color = SELECTED_COLOR
@@ -217,7 +221,11 @@ def draw_menu(title, options, cursor, chosen=None):
 
         text = f"> {label} <" if index == cursor else label
         surface = SMALL_FONT.render(text, True, color)
-        rect = surface.get_rect(center=(WIDTH / 2, HEIGHT / 2 + index * HEIGHT / 10))
+        if surface.get_width() > WIDTH:
+            surface = pygame.transform.smoothscale_by(
+                surface, (WIDTH - 20) / surface.get_width()
+            )
+        rect = surface.get_rect(center=(WIDTH // 2, HEIGHT // 2 + index * spacing))
         arena.blit(surface, rect)
 
     # The whole menu is redrawn each time, so nothing needs restoring.
@@ -258,12 +266,14 @@ def run_menu(title, options, cursor=0, chosen=None):
 
 
 def options_screen():
-    """Let the player choose the difficulty and reversal protection."""
+    """Let the player choose the difficulty and toggle gameplay options."""
     global difficulty_index, game_speed, prevent_immediate_reversals
+    global poison_enabled
 
     cursor = difficulty_index
     reversal_index = len(DIFFICULTIES)
-    back_index = reversal_index + 1
+    poison_index = reversal_index + 1
+    back_index = poison_index + 1
 
     while True:
         labels = [label for label, _ in DIFFICULTIES]
@@ -271,6 +281,7 @@ def options_screen():
             f"Prevent immediate reversals: "
             f"{'On' if prevent_immediate_reversals else 'Off'}"
         )
+        labels.append(f"Poisoned apples: {'On' if poison_enabled else 'Off'}")
         labels.append("Back")
 
         choice = run_menu("Options", labels, cursor, difficulty_index)
@@ -280,6 +291,8 @@ def options_screen():
 
         if choice == reversal_index:
             prevent_immediate_reversals = not prevent_immediate_reversals
+        elif choice == poison_index:
+            poison_enabled = not poison_enabled
         else:
             difficulty_index = choice
             game_speed = DIFFICULTIES[difficulty_index][1]
@@ -393,6 +406,7 @@ def save_config():
         "game_speed": game_speed,
         "apple_count": apple_count,
         "wrap": wrap_enabled,
+        "poisoned_apples": poison_enabled,
         "prevent_immediate_reversals": prevent_immediate_reversals,
     }
     # The temporary file must be in the same directory as the target,
@@ -415,12 +429,13 @@ def save_config():
 def load_config():
     """Load the stored options, creating the file on a fresh launch."""
     global apple_count, difficulty_index, game_speed, wrap_enabled
-    global prevent_immediate_reversals
+    global poison_enabled, prevent_immediate_reversals
 
     difficulty_index = DEFAULT_DIFFICULTY
     game_speed = DIFFICULTIES[DEFAULT_DIFFICULTY][1]
     apple_count = 1
     wrap_enabled = False
+    poison_enabled = False
     prevent_immediate_reversals = False
     fallback = f"Using {DIFFICULTIES[DEFAULT_DIFFICULTY][0]} difficulty"
 
@@ -482,6 +497,12 @@ def load_config():
             "Invalid reversal protection in config.json",
             "Reversal protection disabled",
         )
+
+    saved_poison = data.get("poisoned_apples", False)
+    if type(saved_poison) is bool:
+        poison_enabled = saved_poison
+    else:
+        show_config_warning("Invalid poison option", "Poisoned apples disabled")
 
 
 def load_scores():
@@ -564,7 +585,7 @@ def boosted_speed():
 
 def configuration_panel():
     """Let the player configure the game before starting a new game."""
-    global apple_count, game_speed, wrap_enabled
+    global apple_count, game_speed, wrap_enabled, poison_enabled
 
     selected_option = 0
     while True:
@@ -578,6 +599,7 @@ def configuration_panel():
             f"Snake speed: {game_speed}",
             f"Apples at once: {apple_count}",
             f"Wrap at edges: {'On' if wrap_enabled else 'Off'}",
+            f"Poisoned apples: {'On' if poison_enabled else 'Off'}",
         )
 
         for index, option in enumerate(options):
@@ -586,13 +608,13 @@ def configuration_panel():
             text = SMALL_FONT.render(prefix + option, True, color)
             arena.blit(
                 text,
-                text.get_rect(center=(WIDTH / 2, HEIGHT / 2 + index * 70)),
+                text.get_rect(center=(WIDTH / 2, HEIGHT * 0.4 + index * 65)),
             )
 
         instructions = (
             "Up/Down: select option",
             "Left/Right: change value",
-            "Enter: start game",
+            "Enter: save options",
             "Q or Escape: quit",
         )
         for index, instruction in enumerate(instructions):
@@ -637,6 +659,8 @@ def configuration_panel():
                     )
                 elif selected_option == 2:
                     wrap_enabled = not wrap_enabled
+                else:
+                    poison_enabled = not poison_enabled
 
         clock.tick(30)
 
@@ -996,7 +1020,26 @@ class Snake:
         return True
 
 
-def choose_apple_position(snake, other_apples=()):
+def unsafe_poison_cells(snake):
+    """Exclude nearby cells and the next few cells straight ahead."""
+    x, y = snake.head.topleft
+    offsets = [
+        (dx, dy)
+        for dx in range(1 - POISON_CLEARANCE, POISON_CLEARANCE)
+        for dy in range(1 - POISON_CLEARANCE, POISON_CLEARANCE)
+        if abs(dx) + abs(dy) < POISON_CLEARANCE
+    ]
+    # The closer cells straight ahead are already in the distance check.
+    offsets.append((snake.xmov * POISON_CLEARANCE, snake.ymov * POISON_CLEARANCE))
+    for dx, dy in offsets:
+        px, py = x + dx * GRID_SIZE, y + dy * GRID_SIZE
+        if wrap_enabled:
+            px %= WIDTH
+            py %= HEIGHT
+        yield px, py
+
+
+def choose_apple_position(snake, other_apples=(), *, poisoned=False):
     """Return a random free cell for a new apple, or None if none is left.
 
     A free cell is a grid cell inside the arena that is not occupied by
@@ -1012,6 +1055,8 @@ def choose_apple_position(snake, other_apples=()):
         for apple in other_apples
         if apple.rect is not None
     )
+    if poisoned:
+        occupied_cells.update(unsafe_poison_cells(snake))
     available_cells = [
         (x, y)
         for x in range(0, WIDTH, GRID_SIZE)
@@ -1027,9 +1072,10 @@ def choose_apple_position(snake, other_apples=()):
 class Apple:
     """Represent an apple in the arena."""
 
-    def __init__(self, snake, other_apples=()):
+    def __init__(self, snake, other_apples=(), *, poisoned=False):
+        self.poisoned = poisoned
         self.remaining_seconds = APPLE_LIFETIME_SECONDS
-        position = choose_apple_position(snake, other_apples)
+        position = choose_apple_position(snake, other_apples, poisoned=poisoned)
         if position is not None:
             x, y = position
             self.rect = pygame.Rect(x, y, GRID_SIZE, GRID_SIZE)
@@ -1048,6 +1094,16 @@ class Apple:
 
     def draw(self):
         """Draw the apple and its remaining lifetime."""
+        if self.poisoned and self.rect is not None:
+            pygame.draw.rect(arena, POISON_COLOR, self.rect)
+            mark = APPLE_TIMER_FONT.render("X", True, SCORE_COLOR)
+            timer = APPLE_TIMER_FONT.render(
+                f"{math.ceil(self.remaining_seconds)}s", True, SCORE_COLOR
+            )
+            arena.blit(mark, mark.get_rect(midbottom=self.rect.center))
+            arena.blit(timer, timer.get_rect(midtop=self.rect.center))
+            return
+
         if self.rect is not None:
             pygame.draw.rect(arena, APPLE_COLOR, self.rect)
             timer = APPLE_TIMER_FONT.render(
@@ -1057,15 +1113,22 @@ class Apple:
             arena.blit(timer, timer_rect)
 
 
-def create_apples(snake, count):
-    """Create up to count apples on distinct, unoccupied arena cells."""
-    apples = []
-    while len(apples) < count:
+def refill_apples(snake, apples, *, spawn_poison=True):
+    """Prioritize regular apples, then add one hazard if space permits."""
+    poison = next((a for a in apples if a.poisoned), None)
+    regular_count = len(apples) if poison is None else len(apples) - 1
+    for _ in range(regular_count, apple_count):
         apple = Apple(snake, apples)
         if apple.rect is None:
-            break
+            if poison is not None:
+                poison.poisoned = False
+                poison.remaining_seconds = APPLE_LIFETIME_SECONDS
+            return
         apples.append(apple)
-    return apples
+    if spawn_poison and poison_enabled and poison is None:
+        apple = Apple(snake, apples, poisoned=True)
+        if apple.rect is not None:
+            apples.append(apple)
 
 
 screenshot_label = SMALL_FONT.render(
@@ -1084,7 +1147,9 @@ def start_game():
     pause_message = ""
     roulette_skins = []
     snake = Snake()
-    return snake, create_apples(snake, apple_count)
+    apples = []
+    refill_apples(snake, apples)
+    return snake, apples
 
 
 def draw_game_over(snake, apples):
@@ -1249,13 +1314,21 @@ def main():
                 if not apple.update(elapsed_seconds):
                     remaining_apples.append(apple)
             apples = remaining_apples
-            while len(apples) < apple_count:
-                replacement = Apple(snake, apples)
-                if replacement.rect is None:
-                    break
-                apples.append(replacement)
+            # Wait for the move so the clearance matches the displayed head.
+            refill_apples(snake, apples, spawn_poison=False)
 
-            if not snake.update():
+            if snake.update():
+                for apple in apples:
+                    if snake.head.colliderect(apple.rect):
+                        if apple.poisoned:
+                            snake.alive = False
+                        else:
+                            apples.remove(apple)
+                            snake.get_apple()
+                            coins += 1
+                        break
+
+            if not snake.alive:
                 key = draw_game_over(snake, apples)
                 if key == pygame.K_TAB:
                     title_screen()
@@ -1263,17 +1336,7 @@ def main():
                 previous_frame_time = pygame.time.get_ticks()
                 continue
 
-            for apple in tuple(apples):
-                if apple.rect is not None and snake.head.colliderect(apple.rect):
-                    apples.remove(apple)
-                    snake.get_apple()
-                    coins += 1
-                    if len(apples) < apple_count:
-                        replacement = Apple(snake, apples)
-                        if replacement.rect is not None:
-                            apples.append(replacement)
-                    break
-
+            refill_apples(snake, apples)
             if not apples and choose_apple_position(snake) is None:
                 games_played += 1
                 final_score = len(snake.tail) + int(snake.got_apple)
