@@ -61,6 +61,8 @@ itself. Hitting a wall or biting its own tail ends the game. Edge wrapping can
 be enabled in the options panel to make the snake reappear on the opposite
 side instead.
 
+The Options panel also lets you toggle **Prevent immediate reversals**. It is off by default. When enabled, opposite-direction input is ignored while the snake has at least one tail segment. A snake with only its head can still reverse direction.
+
 The goal is simple: eat as many apples as you can. When the game ends, the
 Game Over screen shows your final score.
 
@@ -70,10 +72,14 @@ value. The defaults are a speed of 7, one regular apple, edge wrapping off,
 and poisoned apples off. Press **Enter** to save your choices, then select
 **Start** on the title screen.
 
-Turn on **Poisoned apples** to add one purple apple marked with a white
-**X**. Eating it ends the game immediately without awarding a point or
-a coin. It expires after ten seconds like a regular apple. Regular apples
-take priority when space runs out.
+You can also select **Options** on the title screen, highlight **Poisoned
+apples**, and press **Enter** to toggle it. Both menus save the same setting.
+Select **Back** to return to the title screen.
+
+When enabled, one extra purple apple displays a white **X** above its
+countdown. Eating it ends the game immediately without awarding a point
+or a coin. It expires after ten seconds of play, just like a regular apple.
+Regular apples take priority when space runs out.
 
 A poisoned apple spawns at least three moves from the head and never
 in the next three cells straight ahead. This includes paths across
@@ -102,6 +108,8 @@ Controls
 - **Arrow keys or WASD:** Steer the snake.
 - **P:** Pause or resume the game.
 - **R:** Restart the game.
+- **Enter (paused):** Show the controls list. The list is also available from
+  **Controls** in the main menu.
 - **Arrow keys, WASD, or the numeric keypad:** Steer the snake. On the
   keypad, use 8 (up), 4 (left), 6 (right), and 2 or 5 (down).
 - **P:** Pause or resume the game. A `Paused` label appears over the arena

@@ -74,6 +74,18 @@ CONFIG_PATH = Path(__file__).resolve().parent / "config.json"
 LEADERBOARD_PATH = Path(__file__).resolve().parent / "leaderboard.json"
 LEADERBOARD_LIMIT = 10
 NOTICE_DURATION_MS = 2000  # Screenshot and configuration notices.
+CONTROLS = (
+    "Arrows/WASD/keypad: Move",
+    "Shift (hold): Boost",
+    "P: Pause menu",
+    "R: Restart",
+    "TAB: Main menu",
+    "G: Grid",
+    "C: Color",
+    "Space (paused): Roll skin",
+    "F12: Screenshot",
+    "Q or Escape: Quit",
+)
 
 
 # Set up Pygame.
@@ -102,10 +114,12 @@ try:
     BIG_FONT = pygame.font.Font(FONT_PATH, int(WIDTH / 8))
     SMALL_FONT = pygame.font.Font(FONT_PATH, int(WIDTH / 20))
     APPLE_TIMER_FONT = pygame.font.Font(FONT_PATH, GRID_SIZE // 3)
+    HINT_FONT = pygame.font.Font(FONT_PATH, WIDTH // 64)
 except (FileNotFoundError, pygame.error):
     BIG_FONT = pygame.font.Font(None, int(WIDTH / 8))
     SMALL_FONT = pygame.font.Font(None, int(WIDTH / 20))
     APPLE_TIMER_FONT = pygame.font.Font(None, GRID_SIZE // 3)
+    HINT_FONT = pygame.font.Font(None, WIDTH // 64)
 
 pygame.display.set_caption(WINDOW_TITLE)
 
@@ -117,6 +131,7 @@ wrap_enabled = False  # Wrap around the arena edges instead of dying.
 poison_enabled = False
 games_played = 0
 difficulty_index = DEFAULT_DIFFICULTY
+prevent_immediate_reversals = False
 config_warning = ()
 config_warning_until = 0
 high_score = 0
@@ -200,6 +215,7 @@ def draw_menu(title, options, cursor, chosen=None):
     title_surface = BIG_FONT.render(title, True, MESSAGE_COLOR)
     arena.blit(title_surface, title_surface.get_rect(center=(WIDTH / 2, HEIGHT / 4)))
 
+    spacing = min(HEIGHT // 10, (HEIGHT // 2) // len(options))
     for index, label in enumerate(options):
         if index == chosen:
             color = SELECTED_COLOR
@@ -210,7 +226,11 @@ def draw_menu(title, options, cursor, chosen=None):
 
         text = f"> {label} <" if index == cursor else label
         surface = SMALL_FONT.render(text, True, color)
-        rect = surface.get_rect(center=(WIDTH / 2, HEIGHT / 2 + index * HEIGHT / 10))
+        if surface.get_width() > WIDTH:
+            surface = pygame.transform.smoothscale_by(
+                surface, (WIDTH - 20) / surface.get_width()
+            )
+        rect = surface.get_rect(center=(WIDTH // 2, HEIGHT // 2 + index * spacing))
         arena.blit(surface, rect)
 
     # The whole menu is redrawn each time, so nothing needs restoring.
@@ -251,32 +271,51 @@ def run_menu(title, options, cursor=0, chosen=None):
 
 
 def options_screen():
-    """Let the player choose the difficulty, or go back."""
-    global difficulty_index, game_speed
+    """Let the player choose the difficulty and toggle gameplay options."""
+    global difficulty_index, game_speed, prevent_immediate_reversals
+    global poison_enabled
 
-    labels = [label for label, _ in DIFFICULTIES] + ["Back"]
-    back_index = len(DIFFICULTIES)
     cursor = difficulty_index
+    reversal_index = len(DIFFICULTIES)
+    poison_index = reversal_index + 1
+    back_index = poison_index + 1
 
     while True:
+        labels = [label for label, _ in DIFFICULTIES]
+        labels.append(
+            f"Prevent immediate reversals: "
+            f"{'On' if prevent_immediate_reversals else 'Off'}"
+        )
+        labels.append(f"Poisoned apples: {'On' if poison_enabled else 'Off'}")
+        labels.append("Back")
+
         choice = run_menu("Options", labels, cursor, difficulty_index)
+
         if choice == back_index:
             return
-        difficulty_index = choice
-        game_speed = DIFFICULTIES[difficulty_index][1]
+
+        if choice == reversal_index:
+            prevent_immediate_reversals = not prevent_immediate_reversals
+        elif choice == poison_index:
+            poison_enabled = not poison_enabled
+        else:
+            difficulty_index = choice
+            game_speed = DIFFICULTIES[difficulty_index][1]
+
         cursor = choice
+
         try:
             save_config()
         except OSError as error:
             show_config_warning("Could not update config.json", str(error))
 
 
-def leaderboard_screen(rows):
-    """Show the saved scores until the player returns to the title screen."""
+def list_screen(heading, rows):
+    """Show a list of rows until the player goes back."""
     while True:
         arena.fill(ARENA_COLOR)
 
-        title = SMALL_FONT.render("Leaderboard", True, SCORE_COLOR)
+        title = SMALL_FONT.render(heading, True, SCORE_COLOR)
         arena.blit(title, title.get_rect(center=(WIDTH // 2, HEIGHT // 10)))
 
         for index, text in enumerate(rows):
@@ -309,7 +348,7 @@ def title_screen():
         print(f"Could not load the leaderboard: {error}", file=sys.stderr)
         rows = ["Could not load scores."]
 
-    options = ["Start", "Options", "Leaderboard"]
+    options = ["Start", "Options", "Controls", "Leaderboard"]
     cursor = 0
     while True:
         cursor = run_menu(WINDOW_TITLE, options, cursor)
@@ -317,8 +356,10 @@ def title_screen():
             return
         elif cursor == 1:
             options_screen()
+        elif cursor == 2:
+            list_screen("Controls", CONTROLS)
         else:
-            leaderboard_screen(rows)
+            list_screen("Leaderboard", rows)
 
 
 def save_screenshot():
@@ -371,6 +412,7 @@ def save_config():
         "apple_count": apple_count,
         "wrap": wrap_enabled,
         "poisoned_apples": poison_enabled,
+        "prevent_immediate_reversals": prevent_immediate_reversals,
     }
     # The temporary file must be in the same directory as the target,
     # so that os.replace() can swap them atomically.
@@ -392,13 +434,14 @@ def save_config():
 def load_config():
     """Load the stored options, creating the file on a fresh launch."""
     global apple_count, difficulty_index, game_speed, wrap_enabled
-    global poison_enabled
+    global poison_enabled, prevent_immediate_reversals
 
     difficulty_index = DEFAULT_DIFFICULTY
     game_speed = DIFFICULTIES[DEFAULT_DIFFICULTY][1]
     apple_count = 1
     wrap_enabled = False
     poison_enabled = False
+    prevent_immediate_reversals = False
     fallback = f"Using {DIFFICULTIES[DEFAULT_DIFFICULTY][0]} difficulty"
 
     try:
@@ -451,6 +494,14 @@ def load_config():
         wrap_enabled = saved_wrap
     elif "wrap" in data:
         show_config_warning("Invalid wrap option in config.json", "Edge wrap disabled")
+    saved_reversals = data.get("prevent_immediate_reversals")
+    if type(saved_reversals) is bool:
+        prevent_immediate_reversals = saved_reversals
+    elif "prevent_immediate_reversals" in data:
+        show_config_warning(
+            "Invalid reversal protection in config.json",
+            "Reversal protection disabled",
+        )
 
     saved_poison = data.get("poisoned_apples", False)
     if type(saved_poison) is bool:
@@ -555,6 +606,7 @@ def configuration_panel():
             f"Wrap at edges: {'On' if wrap_enabled else 'Off'}",
             f"Poisoned apples: {'On' if poison_enabled else 'Off'}",
         )
+
         for index, option in enumerate(options):
             prefix = "> " if index == selected_option else "  "
             color = SCORE_COLOR if index == selected_option else MESSAGE_COLOR
@@ -815,6 +867,9 @@ def draw_pause_menu():
         msg = SMALL_FONT.render(pause_message, True, msg_color)
         arena.blit(msg, msg.get_rect(center=(WIDTH / 2, HEIGHT * 0.70)))
 
+    option = SMALL_FONT.render("> Controls (Enter) <", True, SCORE_COLOR)
+    arena.blit(option, option.get_rect(center=(WIDTH / 2, HEIGHT * 0.76)))
+
     controls = SMALL_FONT.render(
         "P: Resume  |  TAB: Menu  |  Q: Quit", True, MESSAGE_COLOR
     )
@@ -839,6 +894,15 @@ def draw_direction(snake):
     arena.blit(direction_surface, direction_rect)
 
 
+def draw_menu_hint(snake, apples):
+    hint = HINT_FONT.render('Press "P" to toggle the menu', True, HIGH_SCORE_COLOR)
+    hint_rect = hint.get_rect(topleft=(WIDTH / 32, HEIGHT * 0.03))
+    objects = [snake.head, *snake.tail]
+    objects += [apple.rect for apple in apples if apple.rect is not None]
+    if hint_rect.collidelist(objects) == -1:
+        arena.blit(hint, hint_rect)
+
+
 def _palette_index(head, tail):
     """Return a palette index for a built-in skin, or -1 for a custom skin."""
     try:
@@ -859,6 +923,7 @@ class Snake:
         self.y = random.randrange(2 * GRID_SIZE, HEIGHT - 2 * GRID_SIZE, GRID_SIZE)
 
         self._set_random_direction()
+        self.last_direction = (self.xmov, self.ymov)
 
         # Rect stores a segment's position and size. The tail is a list
         # of earlier head positions, with the newest segment first.
@@ -897,6 +962,20 @@ class Snake:
             and 0 <= self.y + ymov * clearance < HEIGHT
         ]
         self.xmov, self.ymov = random.choice(safe_directions)
+
+    def change_direction(self, xmov, ymov):
+        """Ignore an immediate reversal when protection is enabled."""
+        last_x, last_y = self.last_direction
+
+        if (
+            prevent_immediate_reversals
+            and self.tail
+            and xmov == -last_x
+            and ymov == -last_y
+        ):
+            return
+
+        self.xmov, self.ymov = xmov, ymov
 
     def get_apple(self):
         """Grow on the next move and play the next available apple sound."""
@@ -942,6 +1021,7 @@ class Snake:
 
         self.head = next_head
         self.x, self.y = self.head.topleft
+        self.last_direction = (self.xmov, self.ymov)
         return True
 
 
@@ -1021,8 +1101,12 @@ class Apple:
         """Draw the apple and its remaining lifetime."""
         if self.poisoned and self.rect is not None:
             pygame.draw.rect(arena, POISON_COLOR, self.rect)
-            mark = SMALL_FONT.render("X", True, SCORE_COLOR)
-            arena.blit(mark, mark.get_rect(center=self.rect.center))
+            mark = APPLE_TIMER_FONT.render("X", True, SCORE_COLOR)
+            timer = APPLE_TIMER_FONT.render(
+                f"{math.ceil(self.remaining_seconds)}s", True, SCORE_COLOR
+            )
+            arena.blit(mark, mark.get_rect(midbottom=self.rect.center))
+            arena.blit(timer, timer.get_rect(midtop=self.rect.center))
             return
 
         if self.rect is not None:
@@ -1134,7 +1218,9 @@ def draw_game(snake, apples):
     draw_coins(coins)
     draw_direction(snake)
 
-    if not game_on:
+    if game_on:
+        draw_menu_hint(snake, apples)
+    else:
         draw_pause_menu()
 
     under_screenshot_label = None
@@ -1184,6 +1270,9 @@ def main():
                 snake, apples = start_game()
             elif event.key == pygame.K_SPACE and not game_on:
                 roll_skin()
+            elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER) and not game_on:
+                finish_roulette_if_spinning()
+                list_screen("Controls", CONTROLS)
             elif event.key == pygame.K_F12:
                 if save_screenshot():
                     screenshot_notice_until = (
@@ -1202,15 +1291,16 @@ def main():
                 continue
             elif event.key == pygame.K_c:
                 snake.cycle_color()
-            elif event.key in (pygame.K_DOWN, pygame.K_s, pygame.K_KP2, pygame.K_KP5):
-                snake.ymov, snake.xmov = 1, 0
+            elif event.key in (
+                pygame.K_DOWN, pygame.K_s, pygame.K_KP2, pygame.K_KP5
+            ):
+                snake.change_direction(0, 1)
             elif event.key in (pygame.K_UP, pygame.K_w, pygame.K_KP8):
-                snake.ymov, snake.xmov = -1, 0
+                snake.change_direction(0, -1)
             elif event.key in (pygame.K_RIGHT, pygame.K_d, pygame.K_KP6):
-                snake.ymov, snake.xmov = 0, 1
+                snake.change_direction(1, 0)
             elif event.key in (pygame.K_LEFT, pygame.K_a, pygame.K_KP4):
-                snake.ymov = 0
-                snake.xmov = -1
+                snake.change_direction(-1, 0)
 
     # Limit elapsed time to one normal frame so time spent waiting on a
     # start or game-over prompt does not instantly expire a new apple.
