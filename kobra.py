@@ -1026,7 +1026,9 @@ def draw_game_over(snake, apples):
     global games_played, high_score, show_grid
 
     games_played += 1
-    high_score = max(high_score, len(snake.tail))
+    final_score = len(snake.tail) + int(snake.got_apple)
+    save_match_score(final_score)
+    high_score = max(high_score, final_score)
     arena.fill(ARENA_COLOR)
     if show_grid:
         draw_grid()
@@ -1041,7 +1043,7 @@ def draw_game_over(snake, apples):
     for apple in apples:
         apple.draw()
     draw_games_played(games_played)
-    draw_final_score(len(snake.tail))
+    draw_final_score(final_score)
     draw_high_score(high_score)
     pygame.display.update()
     play_sound("game_over")
@@ -1202,7 +1204,9 @@ def main():
 
             if not apples and choose_apple_position(snake) is None:
                 games_played += 1
-                high_score = max(high_score, len(snake.tail))
+                final_score = len(snake.tail) + int(snake.got_apple)
+                save_match_score(final_score)
+                high_score = max(high_score, final_score)
                 center_prompt("You Win!", "Press any key to start again")
                 snake, apples = start_game()
                 previous_frame_time = pygame.time.get_ticks()
