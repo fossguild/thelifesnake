@@ -48,6 +48,7 @@ GRID_COLOR = "#3c3c3b"
 SCORE_COLOR = "#ffffff"
 HIGH_SCORE_COLOR = "#808080"
 COIN_COLOR = "#ffd700"
+NEW_RECORD_COLOR = "#ffd700"  # Gold, to stand out on the Game Over screen.
 MESSAGE_COLOR = "#808080"
 SELECTED_COLOR = "#00ff00"  # Marks the chosen difficulty in the menus.
 
@@ -132,6 +133,7 @@ prevent_immediate_reversals = False
 config_warning = ()
 config_warning_until = 0
 high_score = 0
+high_score_before_game = 0  # Session record when the current game started.
 coins = 0
 head_color, tail_color = SNAKE_PALETTES[0]
 selected_palette_index = 0
@@ -540,6 +542,19 @@ def draw_final_score(final_score):
         center=(WIDTH / 2, HEIGHT / 3)
     )
     arena.blit(final_score_text, final_score_rect)
+
+
+def draw_new_record(final_score):
+    """Announce a new session record below the final score."""
+    if high_score_before_game == 0 or final_score <= high_score_before_game:
+        return
+    new_record_text = SMALL_FONT.render(
+        "New record!", True, NEW_RECORD_COLOR, ARENA_COLOR
+    )
+    new_record_rect = new_record_text.get_rect(
+        center=(WIDTH / 2, HEIGHT * 0.4)
+    )
+    arena.blit(new_record_text, new_record_rect)
 
 
 def draw_grid():
@@ -1077,8 +1092,10 @@ screenshot_notice_until = 0
 
 def start_game():
     """Create a fresh snake and the configured number of apples."""
-    global game_on, pause_message, roulette_skins, show_grid
+    global game_on, high_score_before_game, pause_message, roulette_skins
+    global show_grid
 
+    high_score_before_game = high_score
     game_on = True
     show_grid = True
     pause_message = ""
@@ -1110,6 +1127,7 @@ def draw_game_over(snake, apples):
         apple.draw()
     draw_games_played(games_played)
     draw_final_score(final_score)
+    draw_new_record(final_score)
     draw_high_score(high_score)
     pygame.display.update()
     play_sound("game_over")
