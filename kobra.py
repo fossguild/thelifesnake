@@ -69,6 +69,8 @@ DEFAULT_DIFFICULTY = 1  # Index of "Medium".
 
 # Selected options are stored next to the script, wherever it is run from.
 CONFIG_PATH = Path(__file__).resolve().parent / "config.json"
+LEADERBOARD_PATH = Path(__file__).resolve().parent / "leaderboard.json"
+LEADERBOARD_LIMIT = 10
 NOTICE_DURATION_MS = 2000  # Screenshot and configuration notices.
 
 
@@ -266,15 +268,55 @@ def options_screen():
             show_config_warning("Could not update config.json", str(error))
 
 
+def leaderboard_screen(rows):
+    """Show the saved scores until the player returns to the title screen."""
+    while True:
+        arena.fill(ARENA_COLOR)
+
+        title = SMALL_FONT.render("Leaderboard", True, SCORE_COLOR)
+        arena.blit(title, title.get_rect(center=(WIDTH // 2, HEIGHT // 10)))
+
+        for index, text in enumerate(rows):
+            line = SMALL_FONT.render(text, True, SCORE_COLOR)
+            y = HEIGHT // 5 + index * HEIGHT // 16
+            arena.blit(line, line.get_rect(center=(WIDTH // 2, y)))
+
+        back = SMALL_FONT.render("> Back <", True, SCORE_COLOR)
+        arena.blit(back, back.get_rect(center=(WIDTH // 2, 9 * HEIGHT // 10)))
+        pygame.display.update()
+
+        event = pygame.event.wait()
+        if event.type == pygame.QUIT:
+            quit_game()
+        elif event.type == pygame.KEYDOWN:
+            if event.key in (pygame.K_q, pygame.K_ESCAPE):
+                quit_game()
+            elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                return
+
+
 def title_screen():
-    """Show the Title Screen. Return when the player selects Start."""
+    """Show the title screen. Return when the player selects Start."""
+    try:
+        scores = load_scores()
+        rows = [f"{rank}.  {score}" for rank, score in enumerate(scores, start=1)]
+        if not rows:
+            rows = ["No scores yet."]
+    except (OSError, ValueError, RecursionError) as error:
+        print(f"Could not load the leaderboard: {error}", file=sys.stderr)
+        rows = ["Could not load scores."]
+
+    options = ["Start", "Options", "Leaderboard"]
     cursor = 0
     while True:
-        choice = run_menu(WINDOW_TITLE, ["Start", "Options"], cursor)
-        if choice == 0:
+        cursor = run_menu(WINDOW_TITLE, options, cursor)
+        if cursor == 0:
             return
-        options_screen()
-        cursor = 1
+        elif cursor == 1:
+            options_screen()
+        else:
+            leaderboard_screen(rows)
+
 
 def save_screenshot():
     """Save the current screen and return whether it succeeded."""
@@ -403,6 +445,53 @@ def load_config():
         wrap_enabled = saved_wrap
     elif "wrap" in data:
         show_config_warning("Invalid wrap option in config.json", "Edge wrap disabled")
+
+
+def load_scores():
+    """Load the ten best match scores, highest first."""
+    try:
+        with LEADERBOARD_PATH.open(encoding="utf-8") as file:
+            scores = json.load(file)
+    except FileNotFoundError:
+        return []
+
+    if not isinstance(scores, list) or not all(
+        type(score) is int and score >= 0 for score in scores
+    ):
+        raise ValueError("Invalid scores in leaderboard.json")
+    return sorted(scores, reverse=True)[:LEADERBOARD_LIMIT]
+
+
+def record_score(score):
+    """Record one finished match and return the updated top ten."""
+    if type(score) is not int or score < 0:
+        raise ValueError("Expected a non-negative integer score")
+
+    previous = load_scores()
+    if score == 0:
+        return previous
+    updated = sorted([*previous, score], reverse=True)[:LEADERBOARD_LIMIT]
+    if updated == previous:
+        return previous
+
+    temp_path = LEADERBOARD_PATH.with_suffix(f".json.{os.getpid()}.tmp")
+    try:
+        with temp_path.open("w", encoding="utf-8") as file:
+            json.dump(updated, file)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(temp_path, LEADERBOARD_PATH)
+    finally:
+        temp_path.unlink(missing_ok=True)
+    return updated
+
+
+def save_match_score(score):
+    """Try to save a finished match without interrupting the game."""
+    try:
+        record_score(score)
+    except (OSError, ValueError, RecursionError) as error:
+        print(f"Could not save the match score: {error}", file=sys.stderr)
 
 
 def draw_final_score(final_score):
@@ -937,7 +1026,9 @@ def draw_game_over(snake, apples):
     global games_played, high_score, show_grid
 
     games_played += 1
-    high_score = max(high_score, len(snake.tail))
+    final_score = len(snake.tail) + int(snake.got_apple)
+    save_match_score(final_score)
+    high_score = max(high_score, final_score)
     arena.fill(ARENA_COLOR)
     if show_grid:
         draw_grid()
@@ -952,7 +1043,7 @@ def draw_game_over(snake, apples):
     for apple in apples:
         apple.draw()
     draw_games_played(games_played)
-    draw_final_score(len(snake.tail))
+    draw_final_score(final_score)
     draw_high_score(high_score)
     pygame.display.update()
     play_sound("game_over")
@@ -1113,7 +1204,9 @@ def main():
 
             if not apples and choose_apple_position(snake) is None:
                 games_played += 1
-                high_score = max(high_score, len(snake.tail))
+                final_score = len(snake.tail) + int(snake.got_apple)
+                save_match_score(final_score)
+                high_score = max(high_score, final_score)
                 center_prompt("You Win!", "Press any key to start again")
                 snake, apples = start_game()
                 previous_frame_time = pygame.time.get_ticks()

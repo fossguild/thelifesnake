@@ -70,6 +70,22 @@ value. The panel lets you adjust the snake's speed, the number of apples
 present at once, and whether the snake wraps around the arena edges. The
 defaults are a speed of 7, one apple, and edge wrapping off. Press **Enter**
 to start the game.
+Leaderboard
+-----------
+
+From the title menu, select **Leaderboard** and press **Enter** to view
+your ten highest scores, listed from highest to lowest. Press **Enter**
+again to return to the title menu. If no scores have been saved yet,
+the screen shows `No scores yet.`
+
+Only completed games with a positive score count. Losing or winning
+records the result once; leaving an unfinished game with **Tab**, **Q**,
+or **Esc** does not. Two games with the same score can both appear in
+the ranking.
+
+Unlike the session high score, the leaderboard survives closing and
+reopening the game. Scores are stored locally in `leaderboard.json`
+next to `kobra.py`.
 
 Controls
 --------

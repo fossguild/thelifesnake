@@ -169,3 +169,7 @@ screenshot-*.png
 # Local game settings
 config.json
 config.json.*.tmp
+
+# Local match scores
+leaderboard.json
+leaderboard.json.*.tmp
