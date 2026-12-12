@@ -64,7 +64,8 @@ side instead.
 The Options panel also lets you toggle **Prevent immediate reversals**. It is off by default. When enabled, opposite-direction input is ignored while the snake has at least one tail segment. A snake with only its head can still reverse direction.
 
 The goal is simple: eat as many apples as you can. When the game ends, the
-Game Over screen shows your final score.
+Game Over screen shows your final score. If it beats the session high score
+from an earlier game, a **New record!** notice appears below it.
 
 Before a game starts, press **O** on the start screen to open the options
 panel. Use **Up/Down** to select an option and **Left/Right** to change its
