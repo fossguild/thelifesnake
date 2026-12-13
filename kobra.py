@@ -83,6 +83,7 @@ CONTROLS = (
     "R: Restart",
     "TAB: Main menu",
     "G: Grid",
+    "V: Toggle HUD",
     "C: Color",
     "Space (paused): Roll skin",
     "F12: Screenshot",
@@ -129,6 +130,7 @@ game_on = True
 game_speed = GAME_SPEED
 apple_count = 1
 show_grid = True
+show_hud = True
 wrap_enabled = False  # Wrap around the arena edges instead of dying.
 poison_enabled = False
 speed_progression_enabled = False
@@ -1282,11 +1284,12 @@ screenshot_notice_until = 0
 def start_game():
     """Create a fresh snake and the configured number of apples."""
     global game_on, high_score_before_game, pause_message, roulette_skins
-    global show_grid
+    global show_grid, show_hud
 
     high_score_before_game = high_score
     game_on = True
     show_grid = True
+    show_hud = True
     pause_message = ""
     roulette_skins = []
     snake = Snake()
@@ -1351,14 +1354,16 @@ def draw_game(snake, apples):
             pygame.draw.rect(arena, tail_color, square)
         pygame.draw.rect(arena, head_color, snake.head)
 
-    draw_score(len(snake.tail))
     high_score = max(high_score, len(snake.tail))
-    draw_high_score(high_score)
-    draw_coins(coins)
-    draw_direction(snake)
+    if show_hud:
+        draw_score(len(snake.tail))
+        draw_high_score(high_score)
+        draw_coins(coins)
+        draw_direction(snake)
 
     if game_on:
-        draw_menu_hint(snake, apples)
+        if show_hud:
+            draw_menu_hint(snake, apples)
     else:
         draw_pause_menu()
 
@@ -1383,7 +1388,7 @@ def draw_game(snake, apples):
 def main():
     """Load settings and run the game loop."""
     global coins, game_on, games_played, high_score, screenshot_notice_until
-    global show_grid, sounds, game_speed
+    global show_grid, show_hud, sounds, game_speed
 
     sounds = load_sounds()
     load_config()
@@ -1400,7 +1405,9 @@ def main():
 
             if event.key in (pygame.K_q, pygame.K_ESCAPE):
                 quit_game()
-            if event.key == pygame.K_p:
+            if event.key == pygame.K_v:
+                show_hud = not show_hud
+            elif event.key == pygame.K_p:
                 finish_roulette_if_spinning()
                 game_on = not game_on
             elif event.key == pygame.K_r:
