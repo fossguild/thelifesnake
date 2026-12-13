@@ -117,6 +117,9 @@ Controls
   until play resumes.
 - **G:** Show or hide the background grid. It does nothing while the game is
   paused, and the grid is shown again when a new game starts.
+- **V:** Hide or show the HUD during play: score, high score, coins, direction,
+  and pause hint. Apple timers and the pause menu stay visible. The HUD is
+  visible at the start of every new game.
 - **F12:** Save a screenshot of the game as a PNG file in the `screenshots`
   directory next to `kobra.py`, which is created if needed. During gameplay
   or pause, a successful save shows `Screenshot saved` for about two seconds.
