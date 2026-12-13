@@ -57,6 +57,7 @@ WINDOW_TITLE = "KobraPy"
 GAME_SPEED = 7  # Game-loop iterations per second.
 POISON_CLEARANCE = 3  # Grid steps from the head when spawning.
 APPLE_LIFETIME_SECONDS = 10  # Time before an uneaten apple is replaced.
+SPEED_INCREMENT_PER_APPLE = 0.05
 MIN_GAME_SPEED = 1
 MAX_GAME_SPEED = 30
 SPEED_BOOST_FACTOR = 2.0
@@ -130,6 +131,7 @@ apple_count = 1
 show_grid = True
 wrap_enabled = False  # Wrap around the arena edges instead of dying.
 poison_enabled = False
+speed_progression_enabled = False
 games_played = 0
 difficulty_index = DEFAULT_DIFFICULTY
 prevent_immediate_reversals = False
@@ -293,12 +295,13 @@ def run_menu(title, options, cursor=0, chosen=None):
 def options_screen():
     """Let the player choose the difficulty and toggle gameplay options."""
     global difficulty_index, game_speed, prevent_immediate_reversals
-    global poison_enabled
+    global poison_enabled, speed_progression_enabled
 
     cursor = difficulty_index
     reversal_index = len(DIFFICULTIES)
     poison_index = reversal_index + 1
-    back_index = poison_index + 1
+    speed_prog_index = poison_index + 1
+    back_index = speed_prog_index + 1
 
     while True:
         labels = [label for label, _ in DIFFICULTIES]
@@ -307,6 +310,7 @@ def options_screen():
             f"{'On' if prevent_immediate_reversals else 'Off'}"
         )
         labels.append(f"Poisoned apples: {'On' if poison_enabled else 'Off'}")
+        labels.append(f"Speed progression: {'On' if speed_progression_enabled else 'Off'}")
         labels.append("Back")
 
         choice = run_menu("Options", labels, cursor, difficulty_index)
@@ -318,6 +322,8 @@ def options_screen():
             prevent_immediate_reversals = not prevent_immediate_reversals
         elif choice == poison_index:
             poison_enabled = not poison_enabled
+        elif choice == speed_prog_index:
+            speed_progression_enabled = not speed_progression_enabled
         else:
             difficulty_index = choice
             game_speed = DIFFICULTIES[difficulty_index][1]
@@ -433,6 +439,7 @@ def save_config():
         "wrap": wrap_enabled,
         "poisoned_apples": poison_enabled,
         "prevent_immediate_reversals": prevent_immediate_reversals,
+        "speed_progression": speed_progression_enabled,
     }
     # The temporary file must be in the same directory as the target,
     # so that os.replace() can swap them atomically.
@@ -454,13 +461,14 @@ def save_config():
 def load_config():
     """Load the stored options, creating the file on a fresh launch."""
     global apple_count, difficulty_index, game_speed, wrap_enabled
-    global poison_enabled, prevent_immediate_reversals
+    global poison_enabled, prevent_immediate_reversals, speed_progression_enabled
 
     difficulty_index = DEFAULT_DIFFICULTY
     game_speed = DIFFICULTIES[DEFAULT_DIFFICULTY][1]
     apple_count = 1
     wrap_enabled = False
     poison_enabled = False
+    speed_progression_enabled = False
     prevent_immediate_reversals = False
     fallback = f"Using {DIFFICULTIES[DEFAULT_DIFFICULTY][0]} difficulty"
 
@@ -528,6 +536,15 @@ def load_config():
         poison_enabled = saved_poison
     else:
         show_config_warning("Invalid poison option", "Poisoned apples disabled")
+
+    saved_speed_progression = data.get("speed_progression", False)
+    if type(saved_speed_progression) is bool:
+        speed_progression_enabled = saved_speed_progression
+    else:
+        show_config_warning(
+            "Invalid speed progression option",
+            "Speed progression disabled",
+        )
 
 
 def load_scores():
@@ -608,10 +625,9 @@ def draw_grid():
             rect = pygame.Rect(x, y, GRID_SIZE, GRID_SIZE)
             pygame.draw.rect(arena, GRID_COLOR, rect, 1)
 
-
-def boosted_speed():
+def boosted_speed(speed_snake):
     """Return the game speed, raised while Shift is held."""
-    speed = game_speed
+    speed = speed_snake
     shift_held = pygame.key.get_mods() & pygame.KMOD_SHIFT
 
     if shift_held and pygame.key.get_focused():
@@ -950,7 +966,7 @@ class Snake:
     """Track the snake's segments, movement, and collisions."""
 
     def __init__(self):
-        global head_color, selected_palette_index, tail_color
+        global head_color, selected_palette_index, tail_color, game_speed
 
         self.x = random.randrange(2 * GRID_SIZE, WIDTH - 2 * GRID_SIZE, GRID_SIZE)
         self.y = random.randrange(2 * GRID_SIZE, HEIGHT - 2 * GRID_SIZE, GRID_SIZE)
@@ -969,6 +985,7 @@ class Snake:
         self.head_color, self.tail_color = head_color, tail_color
         self.palette_index = 0
         self.curr_apple_sound = -1
+        self.speed = game_speed
 
     def cycle_color(self):
         """Select the next palette, wrapping back to green."""
@@ -1010,9 +1027,14 @@ class Snake:
 
         self.xmov, self.ymov = xmov, ymov
 
+    def increase_speed(self):
+        self.speed = min(self.speed + SPEED_INCREMENT_PER_APPLE, MAX_GAME_SPEED)
+
     def get_apple(self):
         """Grow on the next move and play the next available apple sound."""
         self.got_apple = True
+        if speed_progression_enabled:
+            self.increase_speed()
         n_apple_sounds = play_sound("apple", self.curr_apple_sound)
         if n_apple_sounds > 0:
             self.curr_apple_sound = (self.curr_apple_sound + 1) % n_apple_sounds
@@ -1280,7 +1302,7 @@ def draw_game(snake, apples):
 def main():
     """Load settings and run the game loop."""
     global coins, game_on, games_played, high_score, screenshot_notice_until
-    global show_grid, sounds
+    global show_grid, sounds, game_speed
 
     sounds = load_sounds()
     load_config()
@@ -1388,7 +1410,7 @@ def main():
                 continue
 
         draw_game(snake, apples)
-        clock.tick(boosted_speed() if game_on else 60)
+        clock.tick(boosted_speed(snake.speed) if game_on else 60)
 
 
 if __name__ == "__main__":
