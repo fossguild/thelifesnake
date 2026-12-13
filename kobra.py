@@ -759,7 +759,7 @@ def configuration_panel():
             if event.type == pygame.QUIT:
                 quit_game()
 
-if event.type == pygame.MOUSEMOTION:
+            if event.type == pygame.MOUSEMOTION:
                 for index, rect in enumerate(option_rects):
                     if rect.collidepoint(event.pos):
                         selected_option = index
