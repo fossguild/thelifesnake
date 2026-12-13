@@ -57,6 +57,7 @@ WINDOW_TITLE = "KobraPy"
 GAME_SPEED = 7  # Game-loop iterations per second.
 POISON_CLEARANCE = 3  # Grid steps from the head when spawning.
 APPLE_LIFETIME_SECONDS = 10  # Time before an uneaten apple is replaced.
+SPEED_INCREMENT_PER_APPLE = 0.05
 MIN_GAME_SPEED = 1
 MAX_GAME_SPEED = 30
 SPEED_BOOST_FACTOR = 2.0
@@ -132,6 +133,7 @@ show_grid = True
 show_hud = True
 wrap_enabled = False  # Wrap around the arena edges instead of dying.
 poison_enabled = False
+speed_progression_enabled = False
 games_played = 0
 difficulty_index = DEFAULT_DIFFICULTY
 prevent_immediate_reversals = False
@@ -227,7 +229,7 @@ def center_prompt(title, subtitle, hint=None, show_options=True):
 
 
 def draw_menu(title, options, cursor, chosen=None):
-    """Draw a menu screen.
+    """Draw a menu screen and return option bounding rectangles.
 
     The option under the cursor is shown between "> <" markers. The
     option whose index is `chosen` is shown in SELECTED_COLOR.
@@ -237,6 +239,7 @@ def draw_menu(title, options, cursor, chosen=None):
     title_surface = BIG_FONT.render(title, True, MESSAGE_COLOR)
     arena.blit(title_surface, title_surface.get_rect(center=(WIDTH / 2, HEIGHT / 4)))
 
+    rects = []
     spacing = min(HEIGHT // 10, (HEIGHT // 2) // len(options))
     for index, label in enumerate(options):
         if index == chosen:
@@ -254,19 +257,21 @@ def draw_menu(title, options, cursor, chosen=None):
             )
         rect = surface.get_rect(center=(WIDTH // 2, HEIGHT // 2 + index * spacing))
         arena.blit(surface, rect)
+        rects.append(rect)
 
     # The whole menu is redrawn each time, so nothing needs restoring.
     # Menus use a higher position, so the warning does not hide the title.
     draw_config_warning(HEIGHT // 20)
     pygame.display.update()
+    return rects
 
 
 def run_menu(title, options, cursor=0, chosen=None):
-    """Show a menu and return the index of the option confirmed with Enter.
+    """Show a menu and return the index of the chosen option.
 
-    Navigate with W/S or the Up/Down arrows. Q (or Esc) quits the game.
+    Navigate with W/S, Up/Down arrows, or the mouse. Q (or Esc) quits.
     """
-    draw_menu(title, options, cursor, chosen)
+    rects = draw_menu(title, options, cursor, chosen)
 
     while True:
         # Wake up regularly, even without input, so warnings can expire.
@@ -286,21 +291,31 @@ def run_menu(title, options, cursor=0, chosen=None):
                 cursor = (cursor + 1) % len(options)
             elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
                 return cursor
+        elif event.type == pygame.MOUSEMOTION:
+            for index, rect in enumerate(rects):
+                if rect.collidepoint(event.pos):
+                    cursor = index
+                    break
+        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            for index, rect in enumerate(rects):
+                if rect.collidepoint(event.pos):
+                    return index
 
         # Redraw after any event, so the screen also recovers from
         # being covered by another window.
-        draw_menu(title, options, cursor, chosen)
+        rects = draw_menu(title, options, cursor, chosen)
 
 
 def options_screen():
     """Let the player choose the difficulty and toggle gameplay options."""
     global difficulty_index, game_speed, prevent_immediate_reversals
-    global poison_enabled
+    global poison_enabled, speed_progression_enabled
 
     cursor = difficulty_index
     reversal_index = len(DIFFICULTIES)
     poison_index = reversal_index + 1
-    back_index = poison_index + 1
+    speed_prog_index = poison_index + 1
+    back_index = speed_prog_index + 1
 
     while True:
         labels = [label for label, _ in DIFFICULTIES]
@@ -309,6 +324,7 @@ def options_screen():
             f"{'On' if prevent_immediate_reversals else 'Off'}"
         )
         labels.append(f"Poisoned apples: {'On' if poison_enabled else 'Off'}")
+        labels.append(f"Speed progression: {'On' if speed_progression_enabled else 'Off'}")
         labels.append("Back")
 
         choice = run_menu("Options", labels, cursor, difficulty_index)
@@ -320,6 +336,8 @@ def options_screen():
             prevent_immediate_reversals = not prevent_immediate_reversals
         elif choice == poison_index:
             poison_enabled = not poison_enabled
+        elif choice == speed_prog_index:
+            speed_progression_enabled = not speed_progression_enabled
         else:
             difficulty_index = choice
             game_speed = DIFFICULTIES[difficulty_index][1]
@@ -342,11 +360,17 @@ def list_screen(heading, rows):
 
         for index, text in enumerate(rows):
             line = SMALL_FONT.render(text, True, SCORE_COLOR)
+            # Shrink long rows so they fit in the window.
+            if line.get_width() > WIDTH - 20:
+                line = pygame.transform.smoothscale_by(
+                    line, (WIDTH - 20) / line.get_width()
+                )
             y = HEIGHT // 5 + index * HEIGHT // 16
             arena.blit(line, line.get_rect(center=(WIDTH // 2, y)))
 
         back = SMALL_FONT.render("> Back <", True, SCORE_COLOR)
-        arena.blit(back, back.get_rect(center=(WIDTH // 2, 9 * HEIGHT // 10)))
+        back_rect = back.get_rect(center=(WIDTH // 2, 9 * HEIGHT // 10))
+        arena.blit(back, back_rect)
         pygame.display.update()
 
         event = pygame.event.wait()
@@ -357,13 +381,19 @@ def list_screen(heading, rows):
                 quit_game()
             elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
                 return
+        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            if back_rect.collidepoint(event.pos):
+                return
 
 
 def title_screen():
     """Show the title screen. Return when the player selects Start."""
     try:
         scores = load_scores()
-        rows = [f"{rank}.  {score}" for rank, score in enumerate(scores, start=1)]
+        rows = [
+            f"{rank}.  {score}  {mode}".rstrip()
+            for rank, (score, mode) in enumerate(scores, start=1)
+        ]
         if not rows:
             rows = ["No scores yet."]
     except (OSError, ValueError, RecursionError) as error:
@@ -435,6 +465,7 @@ def save_config():
         "wrap": wrap_enabled,
         "poisoned_apples": poison_enabled,
         "prevent_immediate_reversals": prevent_immediate_reversals,
+        "speed_progression": speed_progression_enabled,
     }
     # The temporary file must be in the same directory as the target,
     # so that os.replace() can swap them atomically.
@@ -456,13 +487,14 @@ def save_config():
 def load_config():
     """Load the stored options, creating the file on a fresh launch."""
     global apple_count, difficulty_index, game_speed, wrap_enabled
-    global poison_enabled, prevent_immediate_reversals
+    global poison_enabled, prevent_immediate_reversals, speed_progression_enabled
 
     difficulty_index = DEFAULT_DIFFICULTY
     game_speed = DIFFICULTIES[DEFAULT_DIFFICULTY][1]
     apple_count = 1
     wrap_enabled = False
     poison_enabled = False
+    speed_progression_enabled = False
     prevent_immediate_reversals = False
     fallback = f"Using {DIFFICULTIES[DEFAULT_DIFFICULTY][0]} difficulty"
 
@@ -531,20 +563,56 @@ def load_config():
     else:
         show_config_warning("Invalid poison option", "Poisoned apples disabled")
 
+    saved_speed_progression = data.get("speed_progression", False)
+    if type(saved_speed_progression) is bool:
+        speed_progression_enabled = saved_speed_progression
+    else:
+        show_config_warning(
+            "Invalid speed progression option",
+            "Speed progression disabled",
+        )
+
 
 def load_scores():
-    """Load the ten best match scores, highest first."""
+    """Load the ten best matches as (score, mode) pairs, highest first."""
     try:
         with LEADERBOARD_PATH.open(encoding="utf-8") as file:
-            scores = json.load(file)
+            entries = json.load(file)
     except FileNotFoundError:
         return []
 
-    if not isinstance(scores, list) or not all(
-        type(score) is int and score >= 0 for score in scores
-    ):
+    if not isinstance(entries, list):
         raise ValueError("Invalid scores in leaderboard.json")
-    return sorted(scores, reverse=True)[:LEADERBOARD_LIMIT]
+
+    scores = []
+    for entry in entries:
+        # Older files store only the number, so their mode is unknown.
+        if type(entry) is int:
+            entry = {"score": entry}
+        if not isinstance(entry, dict):
+            raise ValueError("Invalid scores in leaderboard.json")
+        score, mode = entry.get("score"), entry.get("mode", "")
+        if type(score) is not int or score < 0 or not isinstance(mode, str):
+            raise ValueError("Invalid scores in leaderboard.json")
+        scores.append((score, mode))
+
+    scores.sort(key=lambda item: item[0], reverse=True)
+    return scores[:LEADERBOARD_LIMIT]
+
+
+def mode_label():
+    """Describe the gameplay options of the current match."""
+    names = {speed: name for name, speed in DIFFICULTIES}
+    parts = [names.get(game_speed, f"Speed {game_speed}")]
+    if apple_count > 1:
+        parts.append(f"{apple_count} apples")
+    if wrap_enabled:
+        parts.append("Wrap")
+    if poison_enabled:
+        parts.append("Poison")
+    if prevent_immediate_reversals:
+        parts.append("No reverse")
+    return ", ".join(parts)
 
 
 def record_score(score):
@@ -555,14 +623,21 @@ def record_score(score):
     previous = load_scores()
     if score == 0:
         return previous
-    updated = sorted([*previous, score], reverse=True)[:LEADERBOARD_LIMIT]
+    updated = sorted(
+        [*previous, (score, mode_label())],
+        key=lambda item: item[0],
+        reverse=True,
+    )[:LEADERBOARD_LIMIT]
     if updated == previous:
         return previous
 
     temp_path = LEADERBOARD_PATH.with_suffix(f".json.{os.getpid()}.tmp")
     try:
         with temp_path.open("w", encoding="utf-8") as file:
-            json.dump(updated, file)
+            json.dump(
+                [{"score": value, "mode": mode} for value, mode in updated],
+                file,
+            )
             file.flush()
             os.fsync(file.fileno())
         os.replace(temp_path, LEADERBOARD_PATH)
@@ -610,10 +685,9 @@ def draw_grid():
             rect = pygame.Rect(x, y, GRID_SIZE, GRID_SIZE)
             pygame.draw.rect(arena, GRID_COLOR, rect, 1)
 
-
-def boosted_speed():
+def boosted_speed(speed_snake):
     """Return the game speed, raised while Shift is held."""
-    speed = game_speed
+    speed = speed_snake
     shift_held = pygame.key.get_mods() & pygame.KMOD_SHIFT
 
     if shift_held and pygame.key.get_focused():
@@ -626,6 +700,22 @@ def boosted_speed():
 def configuration_panel():
     """Let the player configure the game before starting a new game."""
     global apple_count, game_speed, wrap_enabled, poison_enabled
+
+    def apply_option_change(option_index, change):
+        global apple_count, game_speed, wrap_enabled
+
+        if option_index == 0:
+            game_speed = min(
+                MAX_GAME_SPEED,
+                max(MIN_GAME_SPEED, game_speed + change),
+            )
+        elif option_index == 1:
+            apple_count = min(
+                MAX_APPLE_COUNT,
+                max(1, apple_count + change),
+            )
+        elif option_index == 2:
+            wrap_enabled = not wrap_enabled
 
     selected_option = 0
     while True:
@@ -642,27 +732,28 @@ def configuration_panel():
             f"Poisoned apples: {'On' if poison_enabled else 'Off'}",
         )
 
+        option_rects = []
         for index, option in enumerate(options):
             prefix = "> " if index == selected_option else "  "
             color = SCORE_COLOR if index == selected_option else MESSAGE_COLOR
             text = SMALL_FONT.render(prefix + option, True, color)
-            arena.blit(
-                text,
-                text.get_rect(center=(WIDTH / 2, HEIGHT * 0.4 + index * 65)),
-            )
+            rect = text.get_rect(center=(WIDTH / 2, HEIGHT * 0.4 + index * 65))
+            arena.blit(text, rect)
+            option_rects.append(rect)
 
         instructions = (
             "Up/Down: select option",
-            "Left/Right: change value",
-            "Enter: save options",
+            "Left/Right or Click: change value",
+            "Enter or Click here: save options",
             "Q or Escape: quit",
         )
+        start_rect = None
         for index, instruction in enumerate(instructions):
             text = SMALL_FONT.render(instruction, True, MESSAGE_COLOR)
-            arena.blit(
-                text,
-                text.get_rect(center=(WIDTH / 2, HEIGHT * 3 / 4 + index * 45)),
-            )
+            rect = text.get_rect(center=(WIDTH / 2, HEIGHT * 3 / 4 + index * 45))
+            arena.blit(text, rect)
+            if index == 2:
+                start_rect = rect
 
         pygame.display.update()
 
@@ -670,37 +761,43 @@ def configuration_panel():
             if event.type == pygame.QUIT:
                 quit_game()
 
-            if event.type != pygame.KEYDOWN:
-                continue
+if event.type == pygame.MOUSEMOTION:
+                for index, rect in enumerate(option_rects):
+                    if rect.collidepoint(event.pos):
+                        selected_option = index
+                        break
 
-            if event.key in (pygame.K_q, pygame.K_ESCAPE):
-                quit_game()
-            if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
-                try:
-                    save_config()
-                except OSError as error:
-                    show_config_warning("Could not update config.json", str(error))
-                return
-            if event.key == pygame.K_UP:
-                selected_option = (selected_option - 1) % len(options)
-            elif event.key == pygame.K_DOWN:
-                selected_option = (selected_option + 1) % len(options)
-            elif event.key in (pygame.K_LEFT, pygame.K_RIGHT):
-                change = -1 if event.key == pygame.K_LEFT else 1
-                if selected_option == 0:
-                    game_speed = min(
-                        MAX_GAME_SPEED,
-                        max(MIN_GAME_SPEED, game_speed + change),
-                    )
-                elif selected_option == 1:
-                    apple_count = min(
-                        MAX_APPLE_COUNT,
-                        max(1, apple_count + change),
-                    )
-                elif selected_option == 2:
-                    wrap_enabled = not wrap_enabled
-                else:
-                    poison_enabled = not poison_enabled
+            elif event.type == pygame.MOUSEBUTTONDOWN and event.button in (1, 3):
+                if event.button == 1 and start_rect and start_rect.collidepoint(event.pos):
+                    try:
+                        save_config()
+                    except OSError as error:
+                        show_config_warning("Could not update config.json", str(error))
+                    return
+
+                for index, rect in enumerate(option_rects):
+                    if rect.collidepoint(event.pos):
+                        selected_option = index
+                        change = 1 if event.button == 1 else -1
+                        apply_option_change(index, change)
+                        break
+
+            elif event.type == pygame.KEYDOWN:
+                if event.key in (pygame.K_q, pygame.K_ESCAPE):
+                    quit_game()
+                if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                    try:
+                        save_config()
+                    except OSError as error:
+                        show_config_warning("Could not update config.json", str(error))
+                    return
+                if event.key == pygame.K_UP:
+                    selected_option = (selected_option - 1) % len(options)
+                elif event.key == pygame.K_DOWN:
+                    selected_option = (selected_option + 1) % len(options)
+                elif event.key in (pygame.K_LEFT, pygame.K_RIGHT):
+                    change = -1 if event.key == pygame.K_LEFT else 1
+                    apply_option_change(selected_option, change)
 
         clock.tick(30)
 
@@ -952,7 +1049,7 @@ class Snake:
     """Track the snake's segments, movement, and collisions."""
 
     def __init__(self):
-        global head_color, selected_palette_index, tail_color
+        global head_color, selected_palette_index, tail_color, game_speed
 
         self.x = random.randrange(2 * GRID_SIZE, WIDTH - 2 * GRID_SIZE, GRID_SIZE)
         self.y = random.randrange(2 * GRID_SIZE, HEIGHT - 2 * GRID_SIZE, GRID_SIZE)
@@ -971,6 +1068,7 @@ class Snake:
         self.head_color, self.tail_color = head_color, tail_color
         self.palette_index = 0
         self.curr_apple_sound = -1
+        self.speed = game_speed
 
     def cycle_color(self):
         """Select the next palette, wrapping back to green."""
@@ -1012,9 +1110,14 @@ class Snake:
 
         self.xmov, self.ymov = xmov, ymov
 
+    def increase_speed(self):
+        self.speed = min(self.speed + SPEED_INCREMENT_PER_APPLE, MAX_GAME_SPEED)
+
     def get_apple(self):
         """Grow on the next move and play the next available apple sound."""
         self.got_apple = True
+        if speed_progression_enabled:
+            self.increase_speed()
         n_apple_sounds = play_sound("apple", self.curr_apple_sound)
         if n_apple_sounds > 0:
             self.curr_apple_sound = (self.curr_apple_sound + 1) % n_apple_sounds
@@ -1285,7 +1388,7 @@ def draw_game(snake, apples):
 def main():
     """Load settings and run the game loop."""
     global coins, game_on, games_played, high_score, screenshot_notice_until
-    global show_grid, show_hud, sounds
+    global show_grid, show_hud, sounds, game_speed
 
     sounds = load_sounds()
     load_config()
@@ -1395,7 +1498,7 @@ def main():
                 continue
 
         draw_game(snake, apples)
-        clock.tick(boosted_speed() if game_on else 60)
+        clock.tick(boosted_speed(snake.speed) if game_on else 60)
 
 
 if __name__ == "__main__":
