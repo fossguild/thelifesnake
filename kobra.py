@@ -340,6 +340,11 @@ def list_screen(heading, rows):
 
         for index, text in enumerate(rows):
             line = SMALL_FONT.render(text, True, SCORE_COLOR)
+            # Shrink long rows so they fit in the window.
+            if line.get_width() > WIDTH - 20:
+                line = pygame.transform.smoothscale_by(
+                    line, (WIDTH - 20) / line.get_width()
+                )
             y = HEIGHT // 5 + index * HEIGHT // 16
             arena.blit(line, line.get_rect(center=(WIDTH // 2, y)))
 
@@ -361,7 +366,10 @@ def title_screen():
     """Show the title screen. Return when the player selects Start."""
     try:
         scores = load_scores()
-        rows = [f"{rank}.  {score}" for rank, score in enumerate(scores, start=1)]
+        rows = [
+            f"{rank}.  {score}  {mode}".rstrip()
+            for rank, (score, mode) in enumerate(scores, start=1)
+        ]
         if not rows:
             rows = ["No scores yet."]
     except (OSError, ValueError, RecursionError) as error:
@@ -531,18 +539,45 @@ def load_config():
 
 
 def load_scores():
-    """Load the ten best match scores, highest first."""
+    """Load the ten best matches as (score, mode) pairs, highest first."""
     try:
         with LEADERBOARD_PATH.open(encoding="utf-8") as file:
-            scores = json.load(file)
+            entries = json.load(file)
     except FileNotFoundError:
         return []
 
-    if not isinstance(scores, list) or not all(
-        type(score) is int and score >= 0 for score in scores
-    ):
+    if not isinstance(entries, list):
         raise ValueError("Invalid scores in leaderboard.json")
-    return sorted(scores, reverse=True)[:LEADERBOARD_LIMIT]
+
+    scores = []
+    for entry in entries:
+        # Older files store only the number, so their mode is unknown.
+        if type(entry) is int:
+            entry = {"score": entry}
+        if not isinstance(entry, dict):
+            raise ValueError("Invalid scores in leaderboard.json")
+        score, mode = entry.get("score"), entry.get("mode", "")
+        if type(score) is not int or score < 0 or not isinstance(mode, str):
+            raise ValueError("Invalid scores in leaderboard.json")
+        scores.append((score, mode))
+
+    scores.sort(key=lambda item: item[0], reverse=True)
+    return scores[:LEADERBOARD_LIMIT]
+
+
+def mode_label():
+    """Describe the gameplay options of the current match."""
+    names = {speed: name for name, speed in DIFFICULTIES}
+    parts = [names.get(game_speed, f"Speed {game_speed}")]
+    if apple_count > 1:
+        parts.append(f"{apple_count} apples")
+    if wrap_enabled:
+        parts.append("Wrap")
+    if poison_enabled:
+        parts.append("Poison")
+    if prevent_immediate_reversals:
+        parts.append("No reverse")
+    return ", ".join(parts)
 
 
 def record_score(score):
@@ -553,14 +588,21 @@ def record_score(score):
     previous = load_scores()
     if score == 0:
         return previous
-    updated = sorted([*previous, score], reverse=True)[:LEADERBOARD_LIMIT]
+    updated = sorted(
+        [*previous, (score, mode_label())],
+        key=lambda item: item[0],
+        reverse=True,
+    )[:LEADERBOARD_LIMIT]
     if updated == previous:
         return previous
 
     temp_path = LEADERBOARD_PATH.with_suffix(f".json.{os.getpid()}.tmp")
     try:
         with temp_path.open("w", encoding="utf-8") as file:
-            json.dump(updated, file)
+            json.dump(
+                [{"score": value, "mode": mode} for value, mode in updated],
+                file,
+            )
             file.flush()
             os.fsync(file.fileno())
         os.replace(temp_path, LEADERBOARD_PATH)
