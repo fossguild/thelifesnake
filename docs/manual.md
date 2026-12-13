@@ -90,7 +90,8 @@ Leaderboard
 -----------
 
 From the title menu, select **Leaderboard** and press **Enter** to view
-your ten highest scores, listed from highest to lowest. Press **Enter**
+your ten highest scores, listed from highest to lowest, each with the
+gameplay options it was played with. Press **Enter**
 again to return to the title menu. If no scores have been saved yet,
 the screen shows `No scores yet.`
 
